@@ -13,9 +13,12 @@ main() 短、被测逻辑走生产源文件直编(见各 .pro 的 SOURCES)。
 | 目录 | 验证内容 | CI 平台 |
 |---|---|---|
 | derive_version | scripts/derive-version.py 版本号推导 | Ubuntu(unittest) |
+| pyrowave_preferences | PyroWave 启用/禁用构建下的设置通知、保存、环境变量及 SDR/HDR 色彩覆盖 | Ubuntu(Qt) |
+| pyrowave_color_contract | SDR/HDR10/HLG 位深、色彩匹配与静态 HDR 元数据；使用固定版本的 PyroWave 头文件和真实 libavutil，无需 GPU | Ubuntu |
 | cursor_shape_classification | 光标位图 → 形状分类器的判定矩阵 | Windows |
 | clipboard_payload_routing | 剪贴板状态、复合内容、文件保护、IPC 分帧和本地 TLS 传输回归（offscreen） | Windows |
-| clipboard_helper_lifecycle | helper 异常退出、响应超时和进程管道背压 | Windows |
+| clipboard_helper_lifecycle | helper 异常退出、响应超时、进程管道背压；Linux 真实启动及重启的环境传递 | Windows + Linux |
+| clipboard_wayland | 正式 helper 与 wl-copy/wl-paste 的双向文本，原生 Wayland data-control 关闭/开启/关闭对照 | Linux(headless Sway) |
 | overlay_button_position | 悬浮按钮归一化/还原坐标的跨分辨率往返 | Windows |
 | file_mapping_websocket_framing | 文件映射 WS 帧解析(fin/分片/ping-pong) | Windows |
 | shared_helpers | 配对证书策略、版本比较与 GFE 兼容性回退 | Windows |
@@ -29,6 +32,8 @@ main() 短、被测逻辑走生产源文件直编(见各 .pro 的 SOURCES)。
 | ds5_ir_renderer | DualSense IR 渲染、PCM 边界和控制报文 | Windows |
 | ds5_haptics_worker | 生产发送线程的状态顺序、阻塞写入、设备切换、停止屏障和短效果排空 | Windows |
 | keyboard_state | 扩展键区分、国际键标志、失焦松键失败重试 | Windows |
+| mouse_mode | 鼠标模式旧配置迁移、持久化及快捷键状态转换 | Windows |
+| cli_mouse_mode | 鼠标模式命令行参数、旧参数兼容和冲突 | Windows |
 | gamepad_sensor_rate | 低传感器频率周期存储、禁用值、全频率范围限速上界 | Windows |
 | pen_history_selection | 手写笔历史选择 | Windows |
 | stylus_replay | 手写笔录制回放 | Windows |
@@ -38,6 +43,7 @@ main() 短、被测逻辑走生产源文件直编(见各 .pro 的 SOURCES)。
 | overlay_menu_navigation | 悬浮菜单键盘/鼠标导航(QTest 事件,需 offscreen) | Windows |
 | settings_localization | 中文翻译 .qm + 设置页布局(qmltestrunner) | Windows |
 | linux_display_event_monitor | Linux 显示事件唤醒 | Linux |
+| reconnect_video_callbacks | 会话内重连时拉取式渲染器的回调(真实 fixupMissingCallbacks);python 门禁:拉取的帧也标记已收到视频 | Windows + Linux(python) |
 
 ## 仅本地/手动
 

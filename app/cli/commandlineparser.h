@@ -21,6 +21,11 @@ public:
 
     ParseResult parse(const QStringList &args);
 
+    // True when this process was started with --disable-ui-gamepad.
+    bool disableGamepadUiNavigation() const;
+
+private:
+    bool m_DisableGamepadUiNavigation;
 };
 
 class QuitCommandLineParser
@@ -67,6 +72,7 @@ public:
 private:
     QString m_Host;
     QString m_AppName;
+    QMap<QString, StreamingPreferences::MouseMode> m_MouseModeMap;
     QMap<QString, StreamingPreferences::WindowMode> m_WindowModeMap;
     QMap<QString, StreamingPreferences::AudioConfig> m_AudioConfigMap;
     QMap<QString, StreamingPreferences::VideoCodecConfig> m_VideoCodecMap;

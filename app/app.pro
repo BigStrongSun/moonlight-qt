@@ -102,6 +102,10 @@ unix:if(!macx|disable-prebuilts) {
             PKGCONFIG += libavcodec libavutil libswscale
             CONFIG += ffmpeg
 
+            !disable-pyrowave:packagesExist(pyrowave-shared) {
+                CONFIG += pyrowave
+            }
+
             !disable-libva {
                 packagesExist(libva) {
                     !disable-x11 {
@@ -178,6 +182,7 @@ unix:if(!macx|disable-prebuilts) {
 win32 {
     LIBS += -llibssl -llibcrypto -lSDL2 -lSDL2_ttf -lavcodec -lavutil -lswscale -lopus -ldxgi -ld3d11 -llibplacebo
     CONFIG += ffmpeg libplacebo
+    !disable-pyrowave:config_pyrowave: CONFIG += pyrowave
 }
 win32:!winrt {
     DEFINES += HAVE_WINDOWS_RAW_TOUCHPAD HAVE_WINDOWS_PEN_INPUT HAVE_PHYSICAL_DS5_HAPTICS
@@ -214,6 +219,12 @@ macx {
         CONFIG += discord-rpc libplacebo
     }
 
+    # PyroWave is distributed separately from the macOS dependency bundle.
+    # Use its pkg-config metadata when the optional shared library is present.
+    !disable-prebuilts:!disable-pyrowave:packagesExist(pyrowave-shared) {
+        CONFIG += pyrowave
+    }
+
     LIBS += -lobjc -framework VideoToolbox -framework AVFoundation -framework CoreVideo -framework CoreGraphics -framework CoreMedia -framework AppKit -framework UniformTypeIdentifiers -framework Metal -framework MetalFx -framework QuartzCore -framework GameController -framework CoreHaptics
 
     SOURCES += streaming/audio/dualsensehapticsmac.mm
@@ -246,6 +257,7 @@ SOURCES += \
     settings/devicelocalsettings.cpp \
     settings/mappingfetcher.cpp \
     settings/streamingpreferences.cpp \
+    settings/mousemode.cpp \
     streaming/input/abstouch.cpp \
     streaming/input/cursorshapeclassifier.cpp \
     streaming/input/gamepad.cpp \
@@ -326,7 +338,10 @@ HEADERS += \
     streaming/input/input.h \
     streaming/input/gamepadsensorrate.h \
     streaming/input/keyboardstate.h \
+    streaming/input/mousemodestatus.h \
+    streaming/input/remotecursorupdate.h \
     streaming/session.h \
+    streaming/videocallbacks.h \
     streaming/filemappingclient.h \
     streaming/filemappingwebsocket.h \
     streaming/filemappingprotocoladapter.h \
@@ -505,6 +520,19 @@ libplacebo {
     macx {
         SOURCES += streaming/video/ffmpeg-renderers/plvk_objc.mm
     }
+}
+pyrowave:!config_pyrowave {
+    warning(AlkaidLab PyroWave high-bit-depth and color metadata API not found; PyroWave decoder disabled)
+    CONFIG -= pyrowave
+}
+pyrowave:libplacebo:ffmpeg:!config_SL {
+    message(PyroWave decoder enabled)
+
+    include(../config.tests/pyrowave/dependency.pri)
+    DEFINES += HAVE_PYROWAVE
+    SOURCES += streaming/video/pyrowave.cpp streaming/video/pyrowavesurfaces.cpp
+    HEADERS += streaming/video/pyrowavesurfaces.h
+    HEADERS += streaming/video/pyrowave.h streaming/video/pyrowavecolor.h
 }
 config_EGL {
     message(EGL renderer selected)
