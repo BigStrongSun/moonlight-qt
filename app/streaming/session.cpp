@@ -2978,6 +2978,13 @@ void Session::toggleQtOverlayMenu()
     }
 }
 
+void Session::raiseWindow()
+{
+    if (m_Window && isStreamingWindowVisible()) {
+        SDL_RaiseWindow(m_Window);
+    }
+}
+
 bool Session::isStreamingWindowVisible() const
 {
     if (m_WaylandStreamWindow != nullptr) {

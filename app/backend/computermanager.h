@@ -232,6 +232,10 @@ public:
     Q_INVOKABLE QString addressForIndex(int index);
     Q_INVOKABLE void spawnStreamInstance(const QString &address, const QString &appName);
 
+    // 拆分模式去重：若之前 spawn 的子进程还在串这个（地址, 应用），
+    // 把它的窗口带到前台并返回 true；没有活着的子进程返回 false。
+    Q_INVOKABLE bool raiseSpawnedStream(const QString &address, const QString &appName);
+
     void addNewHost(NvAddress address, bool mdns, QString name = QString(), NvAddress mdnsIpv6Address = NvAddress());
 
     QString generatePinString();
@@ -266,6 +270,9 @@ private slots:
     void handleMdnsServiceResolved(MdnsPendingComputer* computer, QVector<QHostAddress>& addresses);
 
 private:
+    // 拆分模式去重：目标 key（地址|应用名）-> 我们 spawn 出去的子进程 pid
+    QHash<QString, qint64> m_spawnedStreamPids;
+
     void saveHosts();
 
     void saveHost(NvComputer* computer);

@@ -1,5 +1,8 @@
 #include "computermanager.h"
 #include <QProcess>
+#ifdef Q_OS_WIN
+#include <Windows.h>
+#endif
 #include <QCoreApplication>
 #include "boxartmanager.h"
 #include "nvcomputer.h"
@@ -1044,9 +1047,58 @@ void ComputerManager::spawnStreamInstance(const QString &address, const QString 
     }
 
     const QStringList args{ "stream", address, appName };
-    if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), args)) {
+    qint64 pid = 0;
+    if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), args, QString(), &pid)) {
         qWarning() << "spawnStreamInstance: failed to start" << QCoreApplication::applicationFilePath() << args;
     } else {
-        qInfo() << "spawnStreamInstance: launched secondary instance for" << address << appName;
+        m_spawnedStreamPids.insert(address + QLatin1Char('|') + appName, pid);
+        qInfo() << "spawnStreamInstance: launched secondary instance for" << address << appName << "pid" << pid;
     }
+}
+
+bool ComputerManager::raiseSpawnedStream(const QString &address, const QString &appName)
+{
+#ifdef Q_OS_WIN
+    const QString key = address + QLatin1Char('|') + appName;
+    auto it = m_spawnedStreamPids.constFind(key);
+    if (it == m_spawnedStreamPids.constEnd()) {
+        return false;
+    }
+
+    HANDLE proc = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                              FALSE, static_cast<DWORD>(*it));
+    if (!proc || WaitForSingleObject(proc, 0) != WAIT_TIMEOUT) {
+        if (proc) {
+            CloseHandle(proc);
+        }
+        m_spawnedStreamPids.remove(key);
+        return false;
+    }
+    CloseHandle(proc);
+
+    // 找到属于该 pid 的可见顶层窗口并带到前台
+    struct Ctx { HWND hwnd; DWORD pid; } ctx{ nullptr, static_cast<DWORD>(*it) };
+    EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
+        Ctx* c = reinterpret_cast<Ctx*>(lp);
+        DWORD winPid = 0;
+        GetWindowThreadProcessId(hwnd, &winPid);
+        if (winPid == c->pid && IsWindowVisible(hwnd) && GetWindow(hwnd, GW_OWNER) == nullptr) {
+            c->hwnd = hwnd;
+            return FALSE;
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&ctx));
+
+    if (ctx.hwnd) {
+        if (IsIconic(ctx.hwnd)) {
+            ShowWindow(ctx.hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(ctx.hwnd);
+    }
+    return true;
+#else
+    Q_UNUSED(address);
+    Q_UNUSED(appName);
+    return false;
+#endif
 }

@@ -201,6 +201,8 @@ Item {
             // （没入栈的 segue 不会被 StackView 回收，必须自己 destroy）
             if (window.detachedSegue === this) {
                 window.detachedSegue = null
+                window.detachedStreamAddr = ""
+                window.detachedStreamApp = ""
             }
             destroy()
         }

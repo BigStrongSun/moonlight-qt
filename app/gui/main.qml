@@ -51,6 +51,10 @@ ApplicationWindow {
     // 拆分模式下正在跑的 segue（null 表示没有）。AppView 用它做启动护栏：
     // Moonlight 每个进程只允许一个活动会话，列表页可点时必须挡住重复启动。
     property var detachedSegue: null
+    // 当前 detached 串流的目标（地址+应用名）。AppView 用它判断
+    // "点的就是正在串的这一个"，此时聚焦已有窗口而不是再开一个。
+    property string detachedStreamAddr: ""
+    property string detachedStreamApp: ""
     // macOS 原生标题栏会居中显示窗口标题，和工具栏面包屑里的字标叠成双标题；
     // 清空原生标题，让工具栏做唯一的品牌位。Windows/Linux 无此问题。
     title: SystemProperties.isDarwin ? "" : Qt.application.displayName

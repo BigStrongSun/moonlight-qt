@@ -685,10 +685,20 @@ CenteredGridView {
             // 第二次 Session::start() 会在 :4453 的 acquire() 上阻塞 GUI 线程，
             // 表现就是窗口"未响应"。原设计靠"串流时隐藏主窗口"隐式避免了这一点。
             if (StreamingPreferences.keepListWindowVisible && window.detachedSegue) {
+                var spawnAddr = ComputerManager.addressForIndex(computerIndex)
+                if (window.detachedStreamAddr === spawnAddr &&
+                        window.detachedStreamApp === model.name) {
+                    // 同一主机同一应用正在本进程里跑：聚焦那扇窗口，不再开
+                    window.detachedSegue.session.raiseWindow()
+                    return
+                }
+                if (ComputerManager.raiseSpawnedStream(spawnAddr, model.name)) {
+                    // 之前另起的子进程还在串这个目标：聚焦它，不再开重复窗口
+                    return
+                }
                 // 本进程已经有一路在跑了，另开一个进程去串它，
                 // 这样"点第二个"就会弹出新的串流窗口。
-                ComputerManager.spawnStreamInstance(
-                            ComputerManager.addressForIndex(computerIndex), model.name)
+                ComputerManager.spawnStreamInstance(spawnAddr, model.name)
                 return
             }
 
@@ -706,6 +716,8 @@ CenteredGridView {
                 // 拆分模式：不入栈、不显示，主窗口停在列表页
                 segue.visible = false
                 window.detachedSegue = segue
+                window.detachedStreamAddr = ComputerManager.addressForIndex(computerIndex)
+                window.detachedStreamApp = model.name
             } else {
                 stackView.push(segue)
             }
