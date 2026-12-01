@@ -801,6 +801,16 @@ int main(int argc, char *argv[])
         Path::initialize(false);
     }
 
+#ifdef Q_OS_WIN32
+    // 2026-12-02: Qt 6.12 的 D3D11 RHI 在 NVIDIA 呈现路径上会踩坏堆。
+    // 三次崩溃指纹一致：ntdll+0x1A12D 写 NULL+0x24，崩溃线程栈全部落在
+    // Qt Quick 的 d3d11/nvpresent 呈现路径（场景各异：纯列表、起流、长时间串流）。
+    // 默认切到 OpenGL 后端绕开该路径；显式设置 QSG_RHI_BACKEND 可覆盖。
+    if (qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND")) {
+        qputenv("QSG_RHI_BACKEND", QByteArrayLiteral("opengl"));
+    }
+#endif
+
     // Override the default QML cache directory with the one we chose
     if (qEnvironmentVariableIsEmpty("QML_DISK_CACHE_PATH")) {
         qputenv("QML_DISK_CACHE_PATH", Path::getQmlCacheDir().toUtf8());
