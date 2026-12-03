@@ -437,8 +437,16 @@ public:
 
     virtual void run() override
     {
+        // 2026-12-04: ABR 反馈每 0.3 秒跑一次，原先每次 new NvHTTP 都会 new 一个
+        // QNetworkAccessManager；Qt 的 NAM 全局线程不被回收，8 小时堆出 755 个线程、
+        // 17GB 私有内存。QThreadPool 线程是复用的，所以这里也复用每线程一个 NAM。
+        static thread_local std::unique_ptr<QNetworkAccessManager> tls_nam;
+        if (!tls_nam) {
+            tls_nam = std::make_unique<QNetworkAccessManager>();
+        }
+
         try {
-            NvHTTP http(m_Address, m_HttpsPort, m_ServerCert, true, nullptr, m_Uuid);
+            NvHTTP http(m_Address, m_HttpsPort, m_ServerCert, true, tls_nam.get(), m_Uuid);
             QJsonObject response = http.sendAbrFeedback(m_PacketLoss,
                                                         m_RttMs,
                                                         m_DecodeFps,

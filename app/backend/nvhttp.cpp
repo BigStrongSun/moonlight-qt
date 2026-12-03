@@ -700,7 +700,6 @@ NvHTTP::openConnection(QUrl baseUrl,
         }
     }
 
-    qInfo() << "clientname:" << clientname;
 
     // Use a placeholder UID for GFE allow them to quit games for each other.
     url.setQuery("uniqueid=" + (m_UseTrueUid ? IdentityManager::get()->getUniqueId() : "0123456789ABCDEF") +
