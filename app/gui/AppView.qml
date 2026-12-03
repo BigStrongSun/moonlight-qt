@@ -686,20 +686,27 @@ CenteredGridView {
             // 表现就是窗口"未响应"。原设计靠"串流时隐藏主窗口"隐式避免了这一点。
             if (StreamingPreferences.keepListWindowVisible && window.detachedSegue) {
                 var spawnAddr = ComputerManager.addressForIndex(computerIndex)
-                if (window.detachedStreamAddr === spawnAddr &&
-                        window.detachedStreamApp === model.name) {
-                    // 同一主机同一应用正在本进程里跑：聚焦那扇窗口，不再开
-                    window.detachedSegue.session.raiseWindow()
+                if (window.detachedSegue.session) {
+                    if (window.detachedStreamAddr === spawnAddr &&
+                            window.detachedStreamApp === model.name) {
+                        // 同一主机同一应用正在本进程里跑：聚焦那扇窗口，不再开
+                        window.detachedSegue.session.raiseWindow()
+                        return
+                    }
+                    if (ComputerManager.raiseSpawnedStream(spawnAddr, model.name)) {
+                        // 之前另起的子进程还在串这个目标：聚焦它，不再开重复窗口
+                        return
+                    }
+                    // 本进程已经有一路在跑了，另开一个进程去串它，
+                    // 这样"点第二个"就会弹出新的串流窗口。
+                    ComputerManager.spawnStreamInstance(spawnAddr, model.name)
                     return
                 }
-                if (ComputerManager.raiseSpawnedStream(spawnAddr, model.name)) {
-                    // 之前另起的子进程还在串这个目标：聚焦它，不再开重复窗口
-                    return
-                }
-                // 本进程已经有一路在跑了，另开一个进程去串它，
-                // 这样"点第二个"就会弹出新的串流窗口。
-                ComputerManager.spawnStreamInstance(spawnAddr, model.name)
-                return
+                // 残留的 segue：session 已释放但标志没清（串流结束路径没走干净）。
+                // 不清掉会导致点击直接抛 TypeError、启动函数中断，表现为"连不上"。
+                window.detachedSegue = null
+                window.detachedStreamAddr = ""
+                window.detachedStreamApp = ""
             }
 
             var component = Qt.createComponent("StreamSegue.qml")
