@@ -677,6 +677,56 @@ NvHTTP::sendAbrFeedback(double packetLoss,
 }
 
 QNetworkReply*
+NvHTTP::postAbrFeedbackAsync(double packetLoss,
+                             double rttMs,
+                             double decodeFps,
+                             int droppedFrames,
+                             int currentBitrateKbps,
+                             int timeoutMs)
+{
+    QJsonObject body;
+    body["packetLoss"] = packetLoss;
+    body["rttMs"] = rttMs;
+    body["decodeFps"] = decodeFps;
+    body["droppedFrames"] = droppedFrames;
+    body["currentBitrate"] = currentBitrateKbps;
+
+    QUrl url(m_BaseUrlHttps);
+    url.setPath("/api/abr/feedback");
+
+    QNetworkRequest request(url);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::ManualRedirectPolicy);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setSslConfiguration(IdentityManager::get()->getSslConfig());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+#endif
+    if (timeoutMs > 0) {
+        request.setTransferTimeout(timeoutMs);
+    }
+
+    // 复用主线程的 NAM 与其连接缓存，不再每次重新握手
+    QNetworkReply* reply = m_Nam->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+
+    // 证书固定只做一次，握手完成后立即判定，避免响应被提前消费
+    auto sslErrorsConnection = connect(m_Nam, &QNetworkAccessManager::sslErrors,
+                                       this, &NvHTTP::handleSslErrors);
+    connect(reply, &QNetworkReply::encrypted, this, [this, reply] {
+        auto peer = reply->sslConfiguration().peerCertificate();
+        if (!peer.isNull() && !PairedCertificate::matches(m_ServerCert, peer)) {
+            qWarning() << "ABR feedback: server certificate mismatch, aborting";
+            reply->abort();
+        }
+    });
+    connect(reply, &QNetworkReply::finished, this, [sslErrorsConnection] {
+        disconnect(sslErrorsConnection);
+    });
+
+    return reply;
+}
+
+QNetworkReply*
 NvHTTP::openConnection(QUrl baseUrl,
                        QString command,
                        QString arguments,

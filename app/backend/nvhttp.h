@@ -161,6 +161,17 @@ public:
                  QString mode,
                  int timeoutMs = 2000);
 
+    // 2026-12-06: 非阻塞版 ABR 反馈。原实现走 QThreadPool + 阻塞 QEventLoop，
+    // 在工作线程里新建的 QNAM 与线程事件分发器生命周期不匹配，请求永远发不出去，
+    // 服务端一次都没收到过 /api/abr/feedback。改为主线程异步 POST。
+    QNetworkReply*
+    postAbrFeedbackAsync(double packetLoss,
+                         double rttMs,
+                         double decodeFps,
+                         int droppedFrames,
+                         int currentBitrateKbps,
+                         int timeoutMs);
+
     QJsonObject
     sendAbrFeedback(double packetLoss,
                     double rttMs,

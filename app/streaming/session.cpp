@@ -409,77 +409,6 @@ void Session::setSecondaryInstance(bool secondary)
     s_isSecondaryInstance = secondary;
 }
 
-class AbrFeedbackTask : public QRunnable
-{
-public:
-    AbrFeedbackTask(NvAddress address,
-                    uint16_t httpsPort,
-                    QSslCertificate serverCert,
-                    QString uuid,
-                    double packetLoss,
-                    double rttMs,
-                    double decodeFps,
-                    int droppedFrames,
-                    std::shared_ptr<std::atomic_bool> inFlight,
-                    std::shared_ptr<std::atomic_int> currentBitrateKbps)
-        : m_Address(address),
-          m_HttpsPort(httpsPort),
-          m_ServerCert(serverCert),
-          m_Uuid(uuid),
-          m_PacketLoss(packetLoss),
-          m_RttMs(rttMs),
-          m_DecodeFps(decodeFps),
-          m_DroppedFrames(droppedFrames),
-          m_InFlight(inFlight),
-          m_CurrentBitrateKbps(currentBitrateKbps)
-    {
-    }
-
-    virtual void run() override
-    {
-        // 2026-12-04: ABR 反馈每 0.3 秒跑一次，原先每次 new NvHTTP 都会 new 一个
-        // QNetworkAccessManager；Qt 的 NAM 全局线程不被回收，8 小时堆出 755 个线程、
-        // 17GB 私有内存。QThreadPool 线程是复用的，所以这里也复用每线程一个 NAM。
-        static thread_local std::unique_ptr<QNetworkAccessManager> tls_nam;
-        if (!tls_nam) {
-            tls_nam = std::make_unique<QNetworkAccessManager>();
-        }
-
-        try {
-            NvHTTP http(m_Address, m_HttpsPort, m_ServerCert, true, tls_nam.get(), m_Uuid);
-            QJsonObject response = http.sendAbrFeedback(m_PacketLoss,
-                                                        m_RttMs,
-                                                        m_DecodeFps,
-                                                        m_DroppedFrames,
-                                                        m_CurrentBitrateKbps->load(),
-                                                        2000);
-
-            int newBitrate = response.value("newBitrate").toInt(0);
-            if (newBitrate > 0) {
-                m_CurrentBitrateKbps->store(newBitrate);
-                qInfo() << "Sunshine ABR adjusted bitrate to" << newBitrate << "Kbps:" << response.value("reason").toString();
-            }
-        }
-        catch (const std::exception& e) {
-            qWarning() << "Sunshine ABR feedback failed:" << e.what();
-        }
-
-        m_InFlight->store(false);
-    }
-
-private:
-    NvAddress m_Address;
-    uint16_t m_HttpsPort;
-    QSslCertificate m_ServerCert;
-    QString m_Uuid;
-    double m_PacketLoss;
-    double m_RttMs;
-    double m_DecodeFps;
-    int m_DroppedFrames;
-    std::shared_ptr<std::atomic_bool> m_InFlight;
-    std::shared_ptr<std::atomic_int> m_CurrentBitrateKbps;
-};
-
 QString fileMappingStateName(OverlayMenuPanel::FileMappingState state)
 {
     return FileMappingUx::stateName(state);
@@ -3881,6 +3810,10 @@ void Session::sendSunshineAbrFeedback()
     const RTP_VIDEO_STATS* videoStats = LiGetRTPVideoStats();
     if (videoStats == nullptr) {
         m_AbrFeedbackInFlight->store(false);
+    if (m_AbrHttp) {
+        delete m_AbrHttp;
+        m_AbrHttp = nullptr;
+    }
         return;
     }
 
@@ -3901,16 +3834,47 @@ void Session::sendSunshineAbrFeedback()
     uint32_t rttVariance = 0;
     LiGetEstimatedRttInfo(&rtt, &rttVariance);
 
-    QThreadPool::globalInstance()->start(new AbrFeedbackTask(m_Computer->activeAddress,
-                                                             m_Computer->activeHttpsPort,
-                                                             m_Computer->serverCert,
-                                                             m_Computer->uuid,
-                                                             packetLoss,
-                                                             rtt,
-                                                             m_ActiveVideoFrameRate,
-                                                             droppedFrames,
-                                                             m_AbrFeedbackInFlight,
-                                                             m_AbrCurrentBitrateKbps));
+    // 2026-12-06: 改为主线程异步 POST。旧实现用 QThreadPool 工作线程里的阻塞
+    // QEventLoop + 新建 QNAM，请求从来没能到达服务端（服务器侧 /api/abr/feedback
+    // 计数恒为 0），ABR 等于没开。
+    if (!m_AbrHttp) {
+        m_AbrHttp = new NvHTTP(m_Computer->activeAddress,
+                               m_Computer->activeHttpsPort,
+                               m_Computer->serverCert,
+                               true,
+                               nullptr,
+                               m_Computer->uuid);
+    }
+
+    QNetworkReply* reply = m_AbrHttp->postAbrFeedbackAsync(packetLoss,
+                                                           rtt,
+                                                           m_ActiveVideoFrameRate,
+                                                           droppedFrames,
+                                                           m_AbrCurrentBitrateKbps->load(),
+                                                           4000);
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        m_AbrFeedbackInFlight->store(false);
+
+        if (reply->error() != QNetworkReply::NoError) {
+            qWarning() << "Sunshine ABR feedback failed:" << reply->errorString();
+            return;
+        }
+
+        const auto doc = QJsonDocument::fromJson(reply->readAll());
+        if (!doc.isObject()) {
+            return;
+        }
+
+        const auto obj = doc.object();
+        const int newBitrate = obj.value("newBitrate").toInt(0);
+        if (newBitrate > 0) {
+            m_AbrCurrentBitrateKbps->store(newBitrate);
+            qInfo() << "Sunshine ABR adjusted bitrate to" << newBitrate << "Kbps:"
+                    << obj.value("reason").toString();
+        }
+    });
 }
 
 void Session::notifyMouseEmulationMode(bool enabled)
