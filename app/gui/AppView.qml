@@ -731,13 +731,11 @@ CenteredGridView {
         }
 
         onClicked: {
-            // Only allow clicking on the box art for non-running games.
-            // For running games, buttons will appear to resume or quit which
-            // will handle starting the game and clicks on the box art will
-            // be ignored.
-            if (!model.running) {
-                launchOrResumeSelectedApp(true)
-            }
+            // 2026-12-06: 原先只有 !model.running 才响应点击，主机被别的客户端
+            // 占着时（服务端报 running），点封面就完全没反应、也不弹任何提示，
+            // 看起来像"连不上"。统一走 launchOrResumeSelectedApp：若运行的是
+            // 另一个应用会弹"退出当前应用"确认，若是同一个则 resume。
+            launchOrResumeSelectedApp(true)
         }
 
         onPressAndHold: {
