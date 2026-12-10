@@ -706,21 +706,15 @@ NvHTTP::postAbrFeedbackAsync(double packetLoss,
         request.setTransferTimeout(timeoutMs);
     }
 
-    // 复用主线程的 NAM 与其连接缓存，不再每次重新握手
-    QNetworkReply* reply = m_Nam->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-
-    // 证书固定只做一次，握手完成后立即判定，避免响应被提前消费
+    // Install pin enforcement before dispatch, including identity-aware cache
+    // invalidation for reused connections. The manager is private to this NvHTTP.
     auto sslErrorsConnection = connect(m_Nam, &QNetworkAccessManager::sslErrors,
                                        this, &NvHTTP::handleSslErrors);
-    connect(reply, &QNetworkReply::encrypted, this, [this, reply] {
-        auto peer = reply->sslConfiguration().peerCertificate();
-        if (!peer.isNull() && !PairedCertificate::matches(m_ServerCert, peer)) {
-            qWarning() << "ABR feedback: server certificate mismatch, aborting";
-            reply->abort();
-        }
-    });
-    connect(reply, &QNetworkReply::finished, this, [sslErrorsConnection] {
+    auto pinnedConnection = PairedCertificate::enforce(m_Nam, this, m_ServerCert);
+    QNetworkReply* reply = m_Nam->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, this, [sslErrorsConnection, pinnedConnection] {
         disconnect(sslErrorsConnection);
+        disconnect(pinnedConnection);
     });
 
     return reply;
