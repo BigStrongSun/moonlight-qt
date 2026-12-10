@@ -21,6 +21,8 @@
 #include "video/overlaymenubutton.h"
 #include "backend/usbforwardingtunnel.h"
 #include "video/overlaytoast.h"
+#include "microphoneintent.h"
+#include "pendingmicrophonetoast.h"
 #ifndef STEAM_LINK
 #include "micstream.h"
 #endif
@@ -260,6 +262,8 @@ private:
     void requestRuntimeBitrateChange(int bitrateKbps);
     void startRuntimeBitrateWorker();
     void showStreamingToast(const QString& message, int durationMs = 2000);
+    void showMicrophoneError(const QString& message);
+    void retryMicrophoneError();
     bool supportsSunshineCursorShortcut() const;
     void processQtOverlayEvents();
     void updateFileMappingMenuState();
@@ -445,7 +449,7 @@ private:
     Overlay::OverlayManager m_OverlayManager;
     bool m_WasCapturedBeforeMenu;  // 菜单打开前鼠标是否处于捕获状态
     bool m_DeferCaptureRestore;    // 延迟恢复鼠标捕获（全屏切换等）
-    bool m_PendingMicToggle;       // 延迟麦克风切换（避免堆损坏）
+    MicrophoneIntent m_MicrophoneIntent; // Session event thread only
 #ifdef MOONLIGHT_ENABLE_FUNCTION_TESTS
     // Developer-only test harness. All replay/UI behavior lives behind this
     // boundary so production Session code keeps only integration hooks.
@@ -467,6 +471,7 @@ private:
     OverlayMenuPanel* m_MenuPanel; // Qt-based overlay menu window
     OverlayMenuButton* m_MenuButton = nullptr; // Qt-based floating menu button
     OverlayToast* m_Toast;           // Qt-based toast notification
+    PendingMicrophoneToast m_PendingMicrophoneToast;
 #ifdef Q_OS_DARWIN
     std::unique_ptr<MacQtEventPumpInputGuard> m_MacQtEventPumpInputGuard;
 #endif

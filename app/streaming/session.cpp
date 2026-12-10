@@ -17,6 +17,8 @@
 #endif
 #include "backend/richpresencemanager.h"
 #include "backend/nvhttp.h"
+#include "backend/pairedcertificate.h"
+#include "abrreplycleanup.h"
 #include "backend/identitymanager.h"
 #include "backend/usbforwardingbackend.h"
 #include "backend/usbforwardingenvironment.h"
@@ -1265,7 +1267,7 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences* prefere
       m_LastClientSdrWhiteNits(0.0f), m_PortTestResults(0), m_OpusDecoder(nullptr),
       m_AudioRenderer(nullptr), m_DualSenseHapticsRenderer(nullptr), m_AudioSampleCount(0),
       m_DropAudioEndTime(0), m_MenuPanel(nullptr), m_DeferCaptureRestore(false),
-      m_PendingMicToggle(false),
+      m_MicrophoneIntent(m_Preferences->enableMicrophone),
 #ifdef MOONLIGHT_ENABLE_FUNCTION_TESTS
       m_StylusReplayTest(nullptr), m_WasCapturedBeforeStylusReplayPanel(false),
 #endif
@@ -2842,7 +2844,7 @@ void Session::showQtOverlayMenu(std::optional<QPoint> pointerGlobalPosition,
     }
 
     // Update dynamic state before showing
-    m_MenuPanel->updateMicrophoneState(m_MicStream != nullptr);
+    m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired());
     m_MenuPanel->updateBitrateState(m_Preferences->bitrateKbps);
     m_MenuPanel->updateGamepadMouseState(m_InputHandler->isMouseEmulationActive());
     m_MenuPanel->updateMenuPositionState(
@@ -3104,7 +3106,10 @@ void Session::dispatchQtMenuAction(OverlayMenuPanel::MenuAction action)
     // --- Microphone toggle ---
     // Deferred: toggle mic outside processEvents() to avoid QAudioSource heap corruption
     case OverlayMenuPanel::MenuAction::ToggleMicrophone:
-        m_PendingMicToggle = true;
+        m_MicrophoneIntent.toggle();
+        if (m_MenuPanel) {
+            m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired());
+        }
         return;
 
     // --- Gamepad mouse emulation toggle ---
@@ -3208,6 +3213,27 @@ void Session::showStreamingToast(const QString& message, int durationMs)
     m_Toast->showToast(parentRect.x(), parentRect.y(),
                        parentRect.width(), parentRect.height(),
                        message, durationMs);
+}
+
+void Session::showMicrophoneError(const QString& message)
+{
+    // Do not log device names or backend messages: they may contain private data.
+    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Microphone error; attempting on-screen notification");
+    m_PendingMicrophoneToast.set(message, 5000, SDL_GetTicks());
+    retryMicrophoneError();
+}
+
+void Session::retryMicrophoneError()
+{
+    if (!m_PendingMicrophoneToast.pending()) return;
+    if (m_PendingMicrophoneToast.expired(SDL_GetTicks())) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Microphone notification expired before overlay was available");
+        m_PendingMicrophoneToast.clear();
+        return;
+    }
+    if (!m_Toast || !qtOverlayParentGeometry().isValid()) return;
+    showStreamingToast(m_PendingMicrophoneToast.message(), m_PendingMicrophoneToast.durationMs());
+    m_PendingMicrophoneToast.clear();
 }
 
 bool Session::supportsSunshineCursorShortcut() const
@@ -3499,12 +3525,23 @@ void Session::startSunshineAbr()
 
 void Session::stopSunshineAbr()
 {
-    if (!m_SunshineAbrEnabled || !m_Computer) {
-        m_SunshineAbrEnabled = false;
+    const bool wasEnabled = m_SunshineAbrEnabled;
+    m_SunshineAbrEnabled = false;
+    // NvHTTP and its QNetworkAccessManager live on the SDL/GUI thread, as do
+    // replies. Disconnect completion handlers before aborting their owner.
+    if (m_AbrHttp) {
+        const auto replies = m_AbrHttp->findChildren<QNetworkReply*>();
+        for (QNetworkReply* reply : replies) {
+            QObject::disconnect(reply, nullptr, this, nullptr);
+            reply->abort();
+        }
+        delete m_AbrHttp;
+        m_AbrHttp = nullptr;
+    }
+    m_AbrFeedbackInFlight->store(false);
+    if (!wasEnabled || !m_Computer) {
         return;
     }
-
-    m_SunshineAbrEnabled = false;
 
     try {
         NvHTTP http(m_Computer);
@@ -3810,10 +3847,6 @@ void Session::sendSunshineAbrFeedback()
     const RTP_VIDEO_STATS* videoStats = LiGetRTPVideoStats();
     if (videoStats == nullptr) {
         m_AbrFeedbackInFlight->store(false);
-    if (m_AbrHttp) {
-        delete m_AbrHttp;
-        m_AbrHttp = nullptr;
-    }
         return;
     }
 
@@ -3853,7 +3886,8 @@ void Session::sendSunshineAbrFeedback()
                                                            m_AbrCurrentBitrateKbps->load(),
                                                            4000);
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    const QSslCertificate pinnedCert = m_AbrHttp->serverCert();
+    connect(reply, &QNetworkReply::finished, this, [this, reply, pinnedCert] {
         reply->deleteLater();
         m_AbrFeedbackInFlight->store(false);
 
@@ -3862,6 +3896,12 @@ void Session::sendSunshineAbrFeedback()
             return;
         }
 
+        // Also verify the successful response: encrypted() is not emitted for
+        // every request when the connection is reused, and null must fail closed.
+        if (!PairedCertificate::matches(pinnedCert, reply->sslConfiguration().peerCertificate())) {
+            qWarning() << "Sunshine ABR feedback rejected: server certificate mismatch";
+            return;
+        }
         const auto doc = QJsonDocument::fromJson(reply->readAll());
         if (!doc.isObject()) {
             return;
@@ -4019,6 +4059,11 @@ public:
 
 bool Session::tryReconnect()
 {
+    // This runs from Session::exec() on the Session/GUI thread. Stop the
+    // capture worker synchronously before any LiStopConnection(): it can call
+    // LiSendAudioData while its connection-owned state is being torn down.
+    stopMicrophone();
+
     // Drop any forwarded USB device so the reconnect starts from a clean state.
     teardownUsbTunnel();
 
@@ -4193,15 +4238,17 @@ bool Session::tryReconnect()
         // to mean a real termination rather than another reconnect.
         m_UnexpectedTermination = false;
 
-        // startConnectionAsync() may have requested a mic toggle for the
-        // initial-launch path. The mic capture is client-side and was never
-        // torn down, so don't toggle it off on reconnect.
-        m_PendingMicToggle = false;
+        // Apply the latest user intent after leaving nested event processing.
+        // Menu toggles made during reconnect are retained.
+        m_MicrophoneIntent.reconnected();
 
         showStreamingToast(tr("Reconnected"), 1500);
         return true;
     }
 
+    // No capture worker must survive failed or cancelled reconnects, and a
+    // successful partial start must not leave its initial toggle queued.
+    m_MicrophoneIntent.cancel();
     if (cancelled) {
         // User asked to quit during reconnect; honor it without an error dialog
         m_ShouldExit = true;
@@ -4534,11 +4581,6 @@ bool Session::startConnectionAsync()
     startSunshineAbr();
     startFileMappingUxProbe();
     startFileMappingSmokeProbe();
-    if (m_Preferences->enableMicrophone) {
-        // Use the deferred mic toggle mechanism instead of QueuedConnection to avoid
-        // heap corruption when creating QAudioSource within nested event loops (processEvents).
-        m_PendingMicToggle = true;
-    }
     return true;
 }
 
@@ -5244,7 +5286,9 @@ void Session::exec()
         // 本泵——1000Hz 鼠标的 URB 洪流不再与输入处理争抢本线程。
         // Qt owns the native Wayland toplevel and must continuously process
         // configure, input, and close events for the surface imported by SDL.
-        return m_WaylandStreamWindow != nullptr ||
+        return m_MicStream != nullptr ||
+               m_AbrFeedbackInFlight->load() ||
+               m_WaylandStreamWindow != nullptr ||
                (m_MenuPanel && m_MenuPanel->needsEventProcessing()) ||
                (m_MenuButton && m_MenuButton->needsEventProcessing()) ||
                (m_Toast && m_Toast->needsEventProcessing()) || m_UsbCapabilityPending ||
@@ -5279,6 +5323,10 @@ void Session::exec()
             m_Toast->beginEventProcessing();
         }
         processQtOverlayEvents();
+        // processEvents() does not guarantee DeferredDelete delivery in this
+        // hand-pumped SDL loop. Drain only completed ABR replies, not unrelated
+        // objects whose deferred deletion may depend on the outer Qt loop.
+        drainCompletedAbrReplies(m_AbrHttp);
         if (m_MenuButton) {
             m_MenuButton->finishEventProcessing();
         }
@@ -5360,6 +5408,20 @@ void Session::exec()
 
     SDL_Event event;
     for (;;) {
+        // Run outside nested Qt event processing, even when SDL has no events.
+        if (m_MicrophoneIntent.pending()) {
+            if (m_MicrophoneIntent.desired()) {
+                startMicrophone();
+            } else {
+                stopMicrophone();
+            }
+            m_MicrophoneIntent.applied(m_MicStream != nullptr);
+            if (m_MenuPanel) {
+                m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired());
+            }
+        }
+        // Recovery may have cleared a stale error above. Only then retry it.
+        retryMicrophoneError();
         hideGuiWindowWhenSettled(false);
         processSunshineAbrFeedback();
 #ifdef Q_OS_WIN32
@@ -5385,6 +5447,9 @@ void Session::exec()
         // issues that could cause indefinite timeouts, delayed joystick detection,
         // and other problems.
         int waitTimeoutMs = (m_ClipboardHelper != nullptr && m_ClipboardHelper->isRunning()) ? 100 : 1000;
+        if (m_PendingMicrophoneToast.pending()) {
+            waitTimeoutMs = qMin(waitTimeoutMs, 100);
+        }
         if (qtUiNeedsEventProcessing()) {
             waitTimeoutMs = qMin(waitTimeoutMs, static_cast<int>(QT_UI_EVENT_PUMP_INTERVAL_MS));
         }
@@ -6025,24 +6090,6 @@ void Session::exec()
         }
 #endif
 
-        // Deferred microphone toggle — runs outside processEvents() to avoid
-        // heap corruption when creating QAudioSource within nested event loops
-        if (m_PendingMicToggle) {
-            m_PendingMicToggle = false;
-            if (m_MicStream) {
-                stopMicrophone();
-                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Microphone stopped via overlay menu");
-            } else {
-                startMicrophone();
-                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                            "Microphone %s via overlay menu",
-                            m_MicStream ? "started" : "failed to start");
-            }
-            // Update the toggle state in menu
-            if (m_MenuPanel) {
-                m_MenuPanel->updateMicrophoneState(m_MicStream != nullptr);
-            }
-        }
     }
 
 DispatchDeferredCleanup:
@@ -6178,9 +6225,20 @@ void Session::startMicrophone()
 {
     if (!m_MicStream) {
         m_MicStream = new MicStream(this);
-        if (!m_MicStream->start()) {
+        connect(m_MicStream, &MicStream::captureFailed, this, [this](const QString& message) {
+            stopMicrophone();
+            m_MicrophoneIntent.applied(false);
+            if (m_MenuPanel) m_MenuPanel->updateMicrophoneState(false);
+            showMicrophoneError(message);
+        });
+        if (!m_MicStream->start(m_Preferences->microphoneDeviceId)) {
+            const QString error = m_MicStream->lastError();
             delete m_MicStream;
             m_MicStream = nullptr;
+            showMicrophoneError(error.isEmpty() ? tr("Microphone could not start. Check the input device and permissions.") : error);
+        } else {
+            // Recovery makes an earlier failure stale; a new failure will replace it.
+            m_PendingMicrophoneToast.clear();
         }
     }
 }

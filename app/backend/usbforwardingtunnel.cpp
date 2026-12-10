@@ -40,7 +40,7 @@ bool TunnelConfig::valid() const noexcept
     }
     for (const char c : busId) {
         const bool allowed = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
-                             (c >= 'A' && c <= 'Z') || c == '-' || c == '.';
+                             (c >= 'A' && c <= 'Z') || c == '-' || c == '.' || c == ':';
         if (!allowed) {
             return false;
         }

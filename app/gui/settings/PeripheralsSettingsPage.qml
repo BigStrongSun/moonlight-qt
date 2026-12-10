@@ -145,6 +145,37 @@ Column {
             description: qsTr("While a device is shared, it is taken over by the USB/IP driver and stops working on this computer until you release it. The first share asks for administrator confirmation; the authorization is remembered for a few minutes.")
         }
 
+    }
+
+    SettingsCard {
+        searchCategory: "peripherals"
+        title: qsTr("Microphone")
+
+        SettingsRow {
+            title: qsTr("Microphone input")
+            description: qsTr("Device changes take effect when microphone capture starts again. A missing selected device will not fall back to another microphone.")
+            ComboBox {
+                id: micDevice
+                model: StreamingPreferences.microphoneInputs()
+                textRole: "name"
+                valueRole: "id"
+                function refreshInputs() {
+                    model = StreamingPreferences.microphoneInputs()
+                    let selected = -1
+                    for (let i = 0; i < count; ++i) {
+                        if (valueAt(i) === StreamingPreferences.microphoneDeviceId) { selected = i; break }
+                    }
+                    currentIndex = selected
+                }
+                Component.onCompleted: refreshInputs()
+                onActivated: StreamingPreferences.microphoneDeviceId = currentValue
+                Connections {
+                    target: StreamingPreferences
+                    function onMicrophoneInputsChanged() { micDevice.refreshInputs() }
+                    function onMicrophoneDeviceIdChanged() { micDevice.refreshInputs() }
+                }
+            }
+        }
         ToggleRow {
             title: qsTr("Stream microphone to the host")
             searchKeywords: "microphone stream voice input mic"

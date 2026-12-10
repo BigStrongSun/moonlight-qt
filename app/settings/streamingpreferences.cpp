@@ -3,6 +3,9 @@
 #include <Limelight.h>
 
 #include <QSettings>
+#include <QMediaDevices>
+#include <QAudioDevice>
+#include <QVariantMap>
 #include <QTranslator>
 #include <QCoreApplication>
 #include <QLocale>
@@ -10,6 +13,22 @@
 #include <QtMath>
 
 #include <QtDebug>
+
+QVariantList StreamingPreferences::microphoneInputs() const
+{
+    QVariantList result;
+    result.append(QVariantMap{{"id", ""}, {"name", tr("System default")}});
+    bool selectedFound = microphoneDeviceId.isEmpty();
+    for (const auto& device : QMediaDevices::audioInputs()) {
+        const QString id = QString::fromLatin1(device.id().toHex());
+        if (id == microphoneDeviceId) selectedFound = true;
+        result.append(QVariantMap{{"id", id}, {"name", device.description()}});
+    }
+    if (!selectedFound) {
+        result.append(QVariantMap{{"id", microphoneDeviceId}, {"name", tr("Selected microphone unavailable")}});
+    }
+    return result;
+}
 
 #define SER_STREAMSETTINGS "streamsettings"
 #define SER_WIDTH "width"
@@ -74,6 +93,7 @@
 #define SER_LEGACY_CUSTOMSCREENMODE "customscreenmode"
 #define SER_LEGACY_CUSTOMVDDSCREENMODE "customvddscreenmode"
 #define SER_MICROPHONE "microphone"
+#define SER_MICROPHONE_DEVICE "microphoneDeviceId"
 #define SER_OVERLAYMENUPLACEMENT "overlaymenuplacement"
 #define SER_LEGACY_OVERLAYMENUPOS "overlaymenuposition"
 #define SER_HDRMODE "hdrmode"
@@ -175,6 +195,9 @@ StreamingPreferences::StreamingPreferences(QQmlEngine* qmlEngine)
       m_PersistedGamepadUiNavigation(true)
 {
     reload();
+    auto* mediaDevices = new QMediaDevices(this);
+    connect(mediaDevices, &QMediaDevices::audioInputsChanged, this,
+            &StreamingPreferences::microphoneInputsChanged);
     connect(this, &StreamingPreferences::enableHdrChanged, this,
             &StreamingPreferences::pyrowaveCompatibilityChanged);
     connect(this, &StreamingPreferences::hdrModeChanged, this,
@@ -315,6 +338,7 @@ void StreamingPreferences::reload()
     framePacing = settings.value(SER_FRAMEPACING, false).toBool();
     videoEnhancement = settings.value(SER_VIDEOENHANCEMENT, false).toBool();
     enableMicrophone = settings.value(SER_MICROPHONE, false).toBool();
+    microphoneDeviceId = settings.value(SER_MICROPHONE_DEVICE, QString()).toString();
     overlayMenuPosition = loadOverlayMenuPlacement(settings);
     autoUpdateCheck = settings.value(SER_AUTOUPDATECHECK, true).toBool();
     usbForwardingEnabled = settings.value(SER_USBFORWARDING, false).toBool();
@@ -856,6 +880,7 @@ void StreamingPreferences::save()
     settings.remove(SER_LEGACY_CUSTOMSCREENMODE);
     settings.remove(SER_LEGACY_CUSTOMVDDSCREENMODE);
     settings.setValue(SER_MICROPHONE, enableMicrophone);
+    settings.setValue(SER_MICROPHONE_DEVICE, microphoneDeviceId);
     settings.setValue(SER_OVERLAYMENUPLACEMENT, static_cast<int>(overlayMenuPosition));
     settings.setValue(SER_AUTOUPDATECHECK, autoUpdateCheck);
     settings.setValue(SER_USBFORWARDING, usbForwardingEnabled);
