@@ -2151,6 +2151,10 @@
         <translation>麦克风</translation>
     </message>
     <message>
+        <source>Microphone (recovering)</source>
+        <translation>麦克风（恢复中）</translation>
+    </message>
+    <message>
         <source>Gamepad Mouse</source>
         <translation>手柄鼠标</translation>
     </message>
@@ -2626,6 +2630,18 @@
         <source>While a device is shared, it is taken over by the USB/IP driver and stops working on this computer until you release it. The first share asks for administrator confirmation; the authorization is remembered for a few minutes.</source>
         <translation>设备共享期间会被 USB/IP 驱动接管，在释放设备前无法在本机使用。首次共享会请求管理员确认；授权会记住几分钟。</translation>
     </message>
+    <message>
+        <source>Microphone</source>
+        <translation>麦克风</translation>
+    </message>
+    <message>
+        <source>Microphone input</source>
+        <translation>麦克风输入</translation>
+    </message>
+    <message>
+        <source>Device changes take effect when microphone capture starts again. A missing selected device will not fall back to another microphone.</source>
+        <translation>设备更改将在下次启动麦克风采集时生效。所选设备不可用时不会自动切换到其他麦克风。</translation>
+    </message>
 </context>
 <context>
     <name>PortableUpdateInstaller</name>
@@ -2895,6 +2911,58 @@
     <message>
         <source>WebSocket text was not valid UTF-8</source>
         <translation>WebSocket 文本不是有效的 UTF-8</translation>
+    </message>
+    <message>
+        <source>Microphone capture is already running.</source>
+        <translation>麦克风采集已在运行。</translation>
+    </message>
+    <message>
+        <source>Could not initialize the microphone audio encoder.</source>
+        <translation>无法初始化麦克风音频编码器。</translation>
+    </message>
+    <message>
+        <source>The selected microphone ID is invalid. Select an input again.</source>
+        <translation>所选麦克风的标识无效，请重新选择输入设备。</translation>
+    </message>
+    <message>
+        <source>The selected microphone is unavailable. Reconnect it or select another input.</source>
+        <translation>所选麦克风不可用，请重新连接或选择其他输入设备。</translation>
+    </message>
+    <message>
+        <source>No default microphone is available. Connect one or select an input.</source>
+        <translation>没有可用的默认麦克风，请连接麦克风或选择输入设备。</translation>
+    </message>
+    <message>
+        <source>The microphone does not support 48 kHz mono 16-bit audio.</source>
+        <translation>麦克风不支持 48 kHz、单声道、16 位音频。</translation>
+    </message>
+    <message>
+        <source>Microphone capture stopped. Check the selected device and permissions.</source>
+        <translation>麦克风采集已停止，请检查所选设备和权限。</translation>
+    </message>
+    <message>
+        <source>Could not open the microphone. Check device availability and operating system privacy permissions.</source>
+        <translation>无法打开麦克风，请检查设备是否可用以及操作系统的隐私权限。</translation>
+    </message>
+    <message>
+        <source>A microphone input/output error occurred. Check the device connection.</source>
+        <translation>麦克风发生输入／输出错误，请检查设备连接。</translation>
+    </message>
+    <message>
+        <source>The microphone audio backend reported a fatal error.</source>
+        <translation>麦克风音频后端报告严重错误。</translation>
+    </message>
+    <message>
+        <source>Could not start microphone capture. Check the device and operating system privacy permissions.</source>
+        <translation>无法启动麦克风采集，请检查设备和操作系统的隐私权限。</translation>
+    </message>
+    <message>
+        <source>Could not initialize the microphone streaming connection.</source>
+        <translation>无法初始化麦克风串流连接。</translation>
+    </message>
+    <message>
+        <source>Microphone capture stopped during startup. Check the selected device and permissions.</source>
+        <translation>麦克风采集在启动期间停止，请检查所选设备和权限。</translation>
     </message>
 </context>
 <context>
@@ -3397,6 +3465,10 @@
     <message>
         <source>Absolute mouse mode may cause problems in games.</source>
         <translation>绝对鼠标模式可能导致部分游戏出现问题。</translation>
+    </message>
+    <message>
+        <source>Microphone could not start. Check the input device and permissions.</source>
+        <translation>无法启动麦克风，请检查输入设备和权限。</translation>
     </message>
 </context>
 <context>
@@ -4259,6 +4331,87 @@
     <message>
         <source>Press Ctrl+Alt+Shift+O to open the overlay menu.</source>
         <translation>按 Ctrl+Alt+Shift+O 打开悬浮菜单。</translation>
+    </message>
+</context>
+<context>
+    <name>MicStreamWorker</name>
+    <message>
+        <source>Microphone capture is already running.</source>
+        <translation>麦克风采集已在运行。</translation>
+    </message>
+    <message>
+        <source>Could not initialize the microphone audio encoder.</source>
+        <translation>无法初始化麦克风音频编码器。</translation>
+    </message>
+    <message>
+        <source>The selected microphone ID is invalid. Select an input again.</source>
+        <translation>所选麦克风的标识无效，请重新选择输入设备。</translation>
+    </message>
+    <message>
+        <source>The selected microphone is unavailable. Reconnect it or select another input.</source>
+        <translation>所选麦克风不可用，请重新连接或选择其他输入设备。</translation>
+    </message>
+    <message>
+        <source>No default microphone is available. Connect one or select an input.</source>
+        <translation>没有可用的默认麦克风，请连接麦克风或选择输入设备。</translation>
+    </message>
+    <message>
+        <source>The microphone does not support 48 kHz mono 16-bit audio.</source>
+        <translation>麦克风不支持 48 kHz、单声道、16 位音频。</translation>
+    </message>
+    <message>
+        <source>Microphone capture stopped. Check the selected device and permissions.</source>
+        <translation>麦克风采集已停止，请检查所选设备和权限。</translation>
+    </message>
+    <message>
+        <source>Could not open the microphone. Check device availability and operating system privacy permissions.</source>
+        <translation>无法打开麦克风，请检查设备是否可用以及操作系统的隐私权限。</translation>
+    </message>
+    <message>
+        <source>A microphone input/output error occurred. Check the device connection.</source>
+        <translation>麦克风发生输入／输出错误，请检查设备连接。</translation>
+    </message>
+    <message>
+        <source>The microphone audio backend reported a fatal error.</source>
+        <translation>麦克风音频后端报告严重错误。</translation>
+    </message>
+    <message>
+        <source>Could not start microphone capture. Check the device and operating system privacy permissions.</source>
+        <translation>无法启动麦克风采集，请检查设备和操作系统的隐私权限。</translation>
+    </message>
+    <message>
+        <source>Could not initialize the microphone streaming connection.</source>
+        <translation>无法初始化麦克风串流连接。</translation>
+    </message>
+    <message>
+        <source>Microphone capture stopped during startup. Check the selected device and permissions.</source>
+        <translation>麦克风采集在启动期间停止，请检查所选设备和权限。</translation>
+    </message>
+</context>
+<context>
+    <name>MicStream</name>
+    <message>
+        <source>Microphone capture is already running.</source>
+        <translation>麦克风采集已在运行。</translation>
+    </message>
+    <message>
+        <source>Microphone permission denied. Check operating system privacy settings.</source>
+        <translation>麦克风权限被拒绝，请检查操作系统的隐私设置。</translation>
+    </message>
+    <message>
+        <source>Could not start the microphone capture worker.</source>
+        <translation>无法启动麦克风采集线程。</translation>
+    </message>
+</context>
+<context>
+    <name>StreamingPreferences</name>
+    <message>
+        <source>System default</source>
+        <translation>系统默认</translation>
+    </message>
+    <message>
+        <source>Selected microphone unavailable</source>
+        <translation>所选麦克风不可用</translation>
     </message>
 </context>
 </TS>

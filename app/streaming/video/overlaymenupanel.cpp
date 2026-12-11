@@ -436,11 +436,12 @@ void OverlayMenuPanel::updateMouseState(bool absolute, bool localCursor, bool su
 // Dynamic state updates
 // ---------------------------------------------------------------------------
 
-void OverlayMenuPanel::updateMicrophoneState(bool enabled)
+void OverlayMenuPanel::updateMicrophoneState(bool enabled, bool recovering)
 {
     if (m_MenuLevels.empty()) return;
     for (auto& item : m_MenuLevels[0].items) {
         if (item.action == MenuAction::ToggleMicrophone) {
+            item.label = recovering ? tr("Microphone (recovering)") : tr("Microphone");
             item.toggleState = enabled;
             forceRepaint();
             break;

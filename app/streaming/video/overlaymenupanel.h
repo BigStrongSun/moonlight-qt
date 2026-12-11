@@ -168,7 +168,7 @@ public:
     bool needsEventProcessing() const { return m_Visible || m_Closing; }
 
     // Update dynamic state before showing the menu
-    void updateMicrophoneState(bool enabled);
+    void updateMicrophoneState(bool enabled, bool recovering = false);
     void updateBitrateState(int bitrateKbps);
     void updateMenuPositionState(MenuAction activePlacementAction);
     void updateGamepadMouseState(bool enabled);

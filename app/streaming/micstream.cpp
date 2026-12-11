@@ -34,8 +34,9 @@ static const int MAX_SEND_FRAMES_PER_PASS = 4;
 class MicStreamWorker : public QObject
 {
 public:
-    MicStreamWorker()
-        : m_audioInput(nullptr),
+    explicit MicStreamWorker(MicStream* owner)
+        : m_owner(owner),
+          m_audioInput(nullptr),
           m_audioDevice(nullptr),
           m_encoder(nullptr),
           m_sendTimer(nullptr),
@@ -53,16 +54,19 @@ public:
     {
     }
 
-    bool start()
+    bool start(const QString& deviceIdHex)
     {
         Q_ASSERT(QThread::currentThread() == thread());
-        if (m_audioInput)
+        if (m_audioInput) {
+            errorMessage = tr("Microphone capture is already running.");
             return false;
+        }
 
         int err;
         m_encoder = opus_encoder_create(48000, 1, OPUS_APPLICATION_VOIP, &err);
         if (err != OPUS_OK) {
             m_encoder = nullptr;
+            errorMessage = tr("Could not initialize the microphone audio encoder.");
             return false;
         }
         opus_encoder_ctl(m_encoder, OPUS_SET_BITRATE(64000));
@@ -72,20 +76,43 @@ public:
         fmt.setChannelCount(1);
         fmt.setSampleFormat(QAudioFormat::Int16);
 
-        QAudioDevice device = QMediaDevices::defaultAudioInput();
+        QAudioDevice device;
+        if (deviceIdHex.isEmpty()) {
+            device = QMediaDevices::defaultAudioInput();
+        } else {
+            const QByteArray encoded = deviceIdHex.toLatin1();
+            const QByteArray id = QByteArray::fromHex(encoded);
+            if (id.isEmpty() || id.toHex() != encoded) {
+                qWarning() << "[MicStream] Invalid selected audio input ID";
+                errorMessage = tr("The selected microphone ID is invalid. Select an input again.");
+                cleanupAudioResources();
+                return false;
+            }
+            for (const auto& candidate : QMediaDevices::audioInputs()) {
+                if (candidate.id() == id) { device = candidate; break; }
+            }
+            if (device.isNull()) {
+                qWarning() << "[MicStream] Selected audio input is unavailable; refusing fallback";
+                errorMessage = tr("The selected microphone is unavailable. Reconnect it or select another input.");
+                cleanupAudioResources();
+                return false;
+            }
+        }
         if (device.isNull()) {
             qWarning() << "[MicStream] No default audio input device available";
+            errorMessage = tr("No default microphone is available. Connect one or select an input.");
             cleanupAudioResources();
             return false;
         }
 
         if (!device.isFormatSupported(fmt)) {
             const QAudioFormat preferredFormat = device.preferredFormat();
-            qWarning() << "[MicStream] Default audio input does not support required format: 48000 Hz mono Int16"
+            qWarning() << "[MicStream] Selected audio input does not support required format: 48000 Hz mono Int16"
                        << "device=" << device.description()
                        << "preferred=" << preferredFormat.sampleRate() << "Hz"
                        << preferredFormat.channelCount() << "channels"
                        << "sampleFormat=" << preferredFormat.sampleFormat();
+            errorMessage = tr("The microphone does not support 48 kHz mono 16-bit audio.");
             cleanupAudioResources();
             return false;
         }
@@ -98,11 +125,38 @@ public:
         connect(m_audioInput, &QAudioSource::stateChanged, this, [this](QAudio::State state) {
             qInfo() << "[MicStream] Audio state changed state=" << state
                     << "error=" << m_audioInput->error();
+            if (state == QAudio::StoppedState && m_audioInput->error() != QAudio::NoError) {
+                if (m_starting) {
+                    m_startFailed = true;
+                } else if (m_started) {
+                    m_started = false;
+                    QMetaObject::invokeMethod(m_owner, [owner = m_owner] {
+                        emit owner->captureFailed(tr("Microphone capture stopped. Check the selected device and permissions."));
+                    }, Qt::QueuedConnection);
+                }
+            }
         });
 
+        m_startFailed = false;
+        m_starting = true;
         m_audioDevice = m_audioInput->start();
-        if (!m_audioDevice || m_audioInput->error() != QAudio::NoError) {
+        if (!m_audioDevice || m_startFailed || m_audioInput->error() != QAudio::NoError) {
+            m_starting = false;
             qWarning() << "[MicStream] Failed to start audio device error=" << m_audioInput->error();
+            switch (m_audioInput->error()) {
+            case QAudio::OpenError:
+                errorMessage = tr("Could not open the microphone. Check device availability and operating system privacy permissions.");
+                break;
+            case QAudio::IOError:
+                errorMessage = tr("A microphone input/output error occurred. Check the device connection.");
+                break;
+            case QAudio::FatalError:
+                errorMessage = tr("The microphone audio backend reported a fatal error.");
+                break;
+            default:
+                errorMessage = tr("Could not start microphone capture. Check the device and operating system privacy permissions.");
+                break;
+            }
             cleanupAudioResources();
             return false;
         }
@@ -111,7 +165,9 @@ public:
         connect(m_audioDevice, &QIODevice::readyRead, this, &MicStreamWorker::onAudio);
 
         if (initializeMicrophoneStream() != 0) {
+            m_starting = false;
             qWarning() << "[MicStream] initializeMicrophoneStream failed";
+            errorMessage = tr("Could not initialize the microphone streaming connection.");
             cleanupAudioResources();
             return false;
         }
@@ -132,6 +188,14 @@ public:
         connect(m_logTimer, &QTimer::timeout, this, &MicStreamWorker::logSummary);
         m_logTimer->start();
 
+        if (m_startFailed || m_audioInput->error() != QAudio::NoError) {
+            m_starting = false;
+            errorMessage = tr("Microphone capture stopped during startup. Check the selected device and permissions.");
+            stop();
+            return false;
+        }
+        m_starting = false;
+        m_started = true;
         qInfo() << "[MicStream] start thread=" << QThread::currentThread()->objectName();
         return true;
     }
@@ -142,6 +206,8 @@ public:
         if (!m_audioInput && !m_encoder && !m_streamInitialized)
             return;
 
+        m_starting = false;
+        m_started = false;
         if (m_sendTimer)
             m_sendTimer->stop();
         if (m_logTimer)
@@ -160,7 +226,13 @@ public:
         qInfo() << "[MicStream] stop";
     }
 
+    QString errorMessage;
+
 private:
+    MicStream* m_owner;
+    bool m_starting = false;
+    bool m_startFailed = false;
+    bool m_started = false;
     void cleanupAudioResources()
     {
         if (m_audioInput) {
@@ -331,31 +403,41 @@ MicStream::~MicStream()
     stop();
 }
 
-bool MicStream::start()
+bool MicStream::start(const QString& deviceIdHex)
 {
-    if (m_thread)
+    m_lastError.clear();
+    if (m_thread) {
+        m_lastError = tr("Microphone capture is already running.");
         return false;
+    }
 
     // Keep the macOS permission request on the application thread. Touching
     // QMediaDevices and creating QAudioSource happens in the worker thread.
     if (!checkAndRequestMicrophonePermission()) {
         qWarning() << "[MicStream] Microphone permission denied";
+        m_lastError = tr("Microphone permission denied. Check operating system privacy settings.");
         return false;
     }
 
     QThread *thread = new QThread(this);
     thread->setObjectName("Microphone Streaming Thread");
-    MicStreamWorker *worker = new MicStreamWorker();
+    MicStreamWorker *worker = new MicStreamWorker(this);
     worker->moveToThread(thread);
     connect(thread, &QThread::finished, worker, &QObject::deleteLater);
     thread->start();
 
     bool started = false;
-    const bool invoked = QMetaObject::invokeMethod(worker, [worker, &started]() {
-        started = worker->start();
+    QString workerError;
+    const bool invoked = QMetaObject::invokeMethod(worker, [worker, &started, &workerError, deviceIdHex]() {
+        started = worker->start(deviceIdHex);
+        workerError = worker->errorMessage;
     }, Qt::BlockingQueuedConnection);
+    m_lastError = workerError;
 
     if (!invoked || !started) {
+        if (m_lastError.isEmpty()) {
+            m_lastError = tr("Could not start the microphone capture worker.");
+        }
         qWarning() << "[MicStream] Failed to start microphone worker";
         thread->quit();
         thread->wait();

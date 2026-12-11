@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QSemaphore>
+#include <QPointer>
 #include <QPoint>
 #include <QJsonArray>
 #include <QQuickWindow>
@@ -22,6 +23,7 @@
 #include "backend/usbforwardingtunnel.h"
 #include "video/overlaytoast.h"
 #include "microphoneintent.h"
+#include "pendingmicrophonetoast.h"
 #ifndef STEAM_LINK
 #include "micstream.h"
 #endif
@@ -261,6 +263,8 @@ private:
     void requestRuntimeBitrateChange(int bitrateKbps);
     void startRuntimeBitrateWorker();
     void showStreamingToast(const QString& message, int durationMs = 2000);
+    void showMicrophoneError(const QString& message);
+    void retryMicrophoneError();
     bool supportsSunshineCursorShortcut() const;
     void processQtOverlayEvents();
     void updateFileMappingMenuState();
@@ -468,6 +472,7 @@ private:
     OverlayMenuPanel* m_MenuPanel; // Qt-based overlay menu window
     OverlayMenuButton* m_MenuButton = nullptr; // Qt-based floating menu button
     OverlayToast* m_Toast;           // Qt-based toast notification
+    PendingMicrophoneToast m_PendingMicrophoneToast;
 #ifdef Q_OS_DARWIN
     std::unique_ptr<MacQtEventPumpInputGuard> m_MacQtEventPumpInputGuard;
 #endif
@@ -508,6 +513,10 @@ private:
     static bool s_isSecondaryInstance;
 #ifndef STEAM_LINK
     MicStream* m_MicStream;
+    QPointer<MicStream> m_PendingMicFailureSource;
+    QString m_PendingMicFailureMessage;
+    quint64 m_MicGeneration = 0;
+    quint64 m_PendingMicFailureGeneration = 0;
 #else
     void* m_MicStream;
 #endif

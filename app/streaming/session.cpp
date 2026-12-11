@@ -2844,7 +2844,7 @@ void Session::showQtOverlayMenu(std::optional<QPoint> pointerGlobalPosition,
     }
 
     // Update dynamic state before showing
-    m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired());
+    m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired(), m_MicrophoneIntent.recovering());
     m_MenuPanel->updateBitrateState(m_Preferences->bitrateKbps);
     m_MenuPanel->updateGamepadMouseState(m_InputHandler->isMouseEmulationActive());
     m_MenuPanel->updateMenuPositionState(
@@ -3108,7 +3108,7 @@ void Session::dispatchQtMenuAction(OverlayMenuPanel::MenuAction action)
     case OverlayMenuPanel::MenuAction::ToggleMicrophone:
         m_MicrophoneIntent.toggle();
         if (m_MenuPanel) {
-            m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired());
+            m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired(), m_MicrophoneIntent.recovering());
         }
         return;
 
@@ -3213,6 +3213,27 @@ void Session::showStreamingToast(const QString& message, int durationMs)
     m_Toast->showToast(parentRect.x(), parentRect.y(),
                        parentRect.width(), parentRect.height(),
                        message, durationMs);
+}
+
+void Session::showMicrophoneError(const QString& message)
+{
+    // Do not log device names or backend messages: they may contain private data.
+    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Microphone error; attempting on-screen notification");
+    m_PendingMicrophoneToast.set(message, 5000, SDL_GetTicks());
+    retryMicrophoneError();
+}
+
+void Session::retryMicrophoneError()
+{
+    if (!m_PendingMicrophoneToast.pending()) return;
+    if (m_PendingMicrophoneToast.expired(SDL_GetTicks())) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Microphone notification expired before overlay was available");
+        m_PendingMicrophoneToast.clear();
+        return;
+    }
+    if (!m_Toast || !qtOverlayParentGeometry().isValid()) return;
+    showStreamingToast(m_PendingMicrophoneToast.message(), m_PendingMicrophoneToast.durationMs());
+    m_PendingMicrophoneToast.clear();
 }
 
 bool Session::supportsSunshineCursorShortcut() const
@@ -4041,6 +4062,10 @@ bool Session::tryReconnect()
     // This runs from Session::exec() on the Session/GUI thread. Stop the
     // capture worker synchronously before any LiStopConnection(): it can call
     // LiSendAudioData while its connection-owned state is being torn down.
+    m_MicrophoneIntent.beginReconnect();
+    if (m_MenuPanel) {
+        m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired(), m_MicrophoneIntent.recovering());
+    }
     stopMicrophone();
 
     // Drop any forwarded USB device so the reconnect starts from a clean state.
@@ -4228,6 +4253,9 @@ bool Session::tryReconnect()
     // No capture worker must survive failed or cancelled reconnects, and a
     // successful partial start must not leave its initial toggle queued.
     m_MicrophoneIntent.cancel();
+    if (m_MenuPanel) {
+        m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired(), m_MicrophoneIntent.recovering());
+    }
     if (cancelled) {
         // User asked to quit during reconnect; honor it without an error dialog
         m_ShouldExit = true;
@@ -5265,7 +5293,8 @@ void Session::exec()
         // 本泵——1000Hz 鼠标的 URB 洪流不再与输入处理争抢本线程。
         // Qt owns the native Wayland toplevel and must continuously process
         // configure, input, and close events for the surface imported by SDL.
-        return m_AbrFeedbackInFlight->load() ||
+        return m_MicStream != nullptr ||
+               m_AbrFeedbackInFlight->load() ||
                m_WaylandStreamWindow != nullptr ||
                (m_MenuPanel && m_MenuPanel->needsEventProcessing()) ||
                (m_MenuButton && m_MenuButton->needsEventProcessing()) ||
@@ -5386,6 +5415,22 @@ void Session::exec()
 
     SDL_Event event;
     for (;;) {
+#ifndef STEAM_LINK
+        // Do not destroy the signal sender from captureFailed's call stack.
+        // Consume before pending user intent so a newer toggle can still win.
+        if (m_PendingMicFailureSource) {
+            const auto source = m_PendingMicFailureSource;
+            const auto generation = m_PendingMicFailureGeneration;
+            const auto message = std::move(m_PendingMicFailureMessage);
+            m_PendingMicFailureSource.clear();
+            if (source && source == m_MicStream && generation == m_MicGeneration) {
+                stopMicrophone();
+                m_MicrophoneIntent.captureFailed();
+                if (m_MenuPanel) m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired(), m_MicrophoneIntent.recovering());
+                showMicrophoneError(message);
+            }
+        }
+#endif
         // Run outside nested Qt event processing, even when SDL has no events.
         if (m_MicrophoneIntent.pending()) {
             if (m_MicrophoneIntent.desired()) {
@@ -5395,9 +5440,11 @@ void Session::exec()
             }
             m_MicrophoneIntent.applied(m_MicStream != nullptr);
             if (m_MenuPanel) {
-                m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired());
+                m_MenuPanel->updateMicrophoneState(m_MicrophoneIntent.desired(), m_MicrophoneIntent.recovering());
             }
         }
+        // Recovery may have cleared a stale error above. Only then retry it.
+        retryMicrophoneError();
         hideGuiWindowWhenSettled(false);
         processSunshineAbrFeedback();
 #ifdef Q_OS_WIN32
@@ -5423,6 +5470,9 @@ void Session::exec()
         // issues that could cause indefinite timeouts, delayed joystick detection,
         // and other problems.
         int waitTimeoutMs = (m_ClipboardHelper != nullptr && m_ClipboardHelper->isRunning()) ? 100 : 1000;
+        if (m_PendingMicrophoneToast.pending()) {
+            waitTimeoutMs = qMin(waitTimeoutMs, 100);
+        }
         if (qtUiNeedsEventProcessing()) {
             waitTimeoutMs = qMin(waitTimeoutMs, static_cast<int>(QT_UI_EVENT_PUMP_INTERVAL_MS));
         }
@@ -6198,15 +6248,31 @@ void Session::startMicrophone()
 {
     if (!m_MicStream) {
         m_MicStream = new MicStream(this);
-        if (!m_MicStream->start()) {
+        const QPointer<MicStream> source(m_MicStream);
+        const quint64 generation = ++m_MicGeneration;
+        connect(m_MicStream, &MicStream::captureFailed, this, [this, source, generation](const QString& message) {
+            if (!source || source != m_MicStream || generation != m_MicGeneration) return;
+            m_PendingMicFailureSource = source;
+            m_PendingMicFailureGeneration = generation;
+            m_PendingMicFailureMessage = message;
+        });
+        if (!m_MicStream->start(m_Preferences->microphoneDeviceId)) {
+            const QString error = m_MicStream->lastError();
             delete m_MicStream;
             m_MicStream = nullptr;
+            showMicrophoneError(error.isEmpty() ? tr("Microphone could not start. Check the input device and permissions.") : error);
+        } else {
+            // Recovery makes an earlier failure stale; a new failure will replace it.
+            m_PendingMicrophoneToast.clear();
         }
     }
 }
 
 void Session::stopMicrophone()
 {
+    ++m_MicGeneration;
+    m_PendingMicFailureSource.clear();
+    m_PendingMicFailureMessage.clear();
     if (m_MicStream) {
         m_MicStream->stop();
         delete m_MicStream;

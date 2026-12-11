@@ -18,7 +18,12 @@ assert "QObject::connect(thread, &QThread::finished, this, &Session::exec)" in s
 print("mic_reconnect integration=passed (static)")
 
 assert "updateMicrophoneState(m_MicStream != nullptr)" not in s
-assert s.count("updateMicrophoneState(m_MicrophoneIntent.desired())") == 3
+state_call = "updateMicrophoneState(m_MicrophoneIntent.desired(), m_MicrophoneIntent.recovering())"
+assert s.count(state_call) == 6
+assert r.index("m_MicrophoneIntent.beginReconnect();") < r.index("stopMicrophone();")
+fault = loop.split("if (m_PendingMicFailureSource)", 1)[1].split("// Run outside nested Qt", 1)[0]
+assert "m_MicrophoneIntent.captureFailed();" in fault
+assert "m_MicrophoneIntent.applied(false);" not in fault
 toggle = s.split("case OverlayMenuPanel::MenuAction::ToggleMicrophone:", 1)[1].split("return;", 1)[0]
-assert toggle.index("m_MicrophoneIntent.toggle()") < toggle.index("updateMicrophoneState(m_MicrophoneIntent.desired())")
+assert toggle.index("m_MicrophoneIntent.toggle()") < toggle.index(state_call)
 print("microphone overlay intent integration=passed (static)")

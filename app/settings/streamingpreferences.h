@@ -18,6 +18,15 @@ public:
     getDefaultBitrate(int width, int height, int fps, bool yuv444);
 
     Q_INVOKABLE void save();
+    Q_INVOKABLE QVariantList microphoneInputs() const;
+    Q_PROPERTY(bool microphoneAvailable READ microphoneAvailable CONSTANT)
+    bool microphoneAvailable() const {
+#ifdef STEAM_LINK
+        return false;
+#else
+        return true;
+#endif
+    }
 
     void reload();
 
@@ -295,6 +304,7 @@ public:
     Q_PROPERTY(Language language MEMBER language NOTIFY languageChanged)
     Q_PROPERTY(ScreenCombinationMode screenCombinationMode MEMBER screenCombinationMode NOTIFY screenCombinationModeChanged)
     Q_PROPERTY(bool enableMicrophone MEMBER enableMicrophone NOTIFY enableMicrophoneChanged)
+    Q_PROPERTY(QString microphoneDeviceId MEMBER microphoneDeviceId NOTIFY microphoneDeviceIdChanged)
     Q_PROPERTY(OverlayMenuPosition overlayMenuPosition MEMBER overlayMenuPosition NOTIFY overlayMenuPositionChanged)
     Q_PROPERTY(bool autoUpdateCheck MEMBER autoUpdateCheck NOTIFY autoUpdateCheckChanged)
     Q_PROPERTY(bool usbForwardingEnabled MEMBER usbForwardingEnabled NOTIFY usbForwardingEnabledChanged)
@@ -386,6 +396,7 @@ public:
     CaptureSysKeysMode captureSysKeysMode;
     ScreenCombinationMode screenCombinationMode;
     bool enableMicrophone;
+    QString microphoneDeviceId;
     OverlayMenuPosition overlayMenuPosition;
     bool autoUpdateCheck;
     bool usbForwardingEnabled;
@@ -456,6 +467,8 @@ signals:
     void languageChanged();
     void screenCombinationModeChanged();
     void enableMicrophoneChanged();
+    void microphoneDeviceIdChanged();
+    void microphoneInputsChanged();
     void overlayMenuPositionChanged();
     void autoUpdateCheckChanged();
     void usbForwardingEnabledChanged();
