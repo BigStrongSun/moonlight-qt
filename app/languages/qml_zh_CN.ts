@@ -3549,6 +3549,69 @@
         <source>Interface</source>
         <translation>界面</translation>
     </message>
+    <message>
+        <source>Clipboard Sync</source>
+        <translation>剪切板同步</translation>
+    </message>
+</context>
+<context>
+    <name>ClipboardSettingsPage</name>
+    <message>
+        <source>Clipboard Sync</source>
+        <translation>剪切板同步</translation>
+    </message>
+    <message>
+        <source>Share the clipboard between this device and the streaming host. Changes apply to the next stream.</source>
+        <translation>在本设备与串流主机之间共享剪切板。更改将在下次串流时生效。</translation>
+    </message>
+    <message>
+        <source>Enable clipboard sync</source>
+        <translation>启用剪切板同步</translation>
+    </message>
+    <message>
+        <source>Turns all clipboard sharing with the host on or off.</source>
+        <translation>开启或关闭与主机的全部剪切板共享。</translation>
+    </message>
+    <message>
+        <source>Sync text</source>
+        <translation>同步文本</translation>
+    </message>
+    <message>
+        <source>Copy and paste plain text between this device and the host.</source>
+        <translation>在本设备与主机之间复制粘贴纯文本。</translation>
+    </message>
+    <message>
+        <source>Sync images</source>
+        <translation>同步图片</translation>
+    </message>
+    <message>
+        <source>Copy and paste images and screenshots between this device and the host.</source>
+        <translation>在本设备与主机之间复制粘贴图片和截图。</translation>
+    </message>
+    <message>
+        <source>Sync files</source>
+        <translation>同步文件</translation>
+    </message>
+    <message>
+        <source>Copy a file on one machine and paste it on the other. Files transfer through the host blob store.</source>
+        <translation>在一台机器上复制文件，粘贴到另一台。文件通过主机的 blob 存储传输。</translation>
+    </message>
+    <message>
+        <source>File Exchange</source>
+        <translation>文件交换</translation>
+    </message>
+    <message>
+        <source>The MoonlightExchange folder shared with the host. It is probed when a stream starts and mounted on this device for bulk file transfer.</source>
+        <translation>与主机共享的 MoonlightExchange 文件夹。串流开始时探测，并挂载到本设备用于批量文件传输。</translation>
+    </message>
+    <message>
+        <source>Enable file exchange</source>
+        <translation>启用文件交换</translation>
+    </message>
+    <message>
+        <source>Show the shared exchange folder status and mount it during streaming.</source>
+        <translation>显示共享交换文件夹的状态，并在串流期间挂载。</translation>
+    </message>
 </context>
 <context>
     <name>StreamSegue</name>
