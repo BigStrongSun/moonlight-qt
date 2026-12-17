@@ -100,6 +100,9 @@ QByteArray encodeConfigure(quint32 sequence, const HostConfig& config)
                 QString::fromLatin1(config.clientCertPem.toBase64()));
     host.insert(QStringLiteral("clientKeyPem"),
                 QString::fromLatin1(config.clientKeyPem.toBase64()));
+    host.insert(QStringLiteral("syncText"), config.syncText);
+    host.insert(QStringLiteral("syncImage"), config.syncImage);
+    host.insert(QStringLiteral("syncFile"), config.syncFile);
 
     QJsonObject obj = baseMessage(MessageType::Configure, sequence);
     obj.insert(QStringLiteral("host"), host);
@@ -215,6 +218,9 @@ bool decodeLine(const QByteArray& line, Message& outMessage, QString& outError)
             readBase64Payload(host, QStringLiteral("serverCertPem"), outMessage.config.serverCertPem);
             readBase64Payload(host, QStringLiteral("clientCertPem"), outMessage.config.clientCertPem);
             readBase64Payload(host, QStringLiteral("clientKeyPem"), outMessage.config.clientKeyPem);
+            outMessage.config.syncText = host.value(QStringLiteral("syncText")).toBool(true);
+            outMessage.config.syncImage = host.value(QStringLiteral("syncImage")).toBool(true);
+            outMessage.config.syncFile = host.value(QStringLiteral("syncFile")).toBool(true);
             return true;
         }
     case MessageType::HostFrame:

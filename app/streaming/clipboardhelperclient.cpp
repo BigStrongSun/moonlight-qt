@@ -3,6 +3,7 @@
 #include "backend/identitymanager.h"
 #include "backend/nvcomputer.h"
 #include "clipboardipc.h"
+#include "settings/streamingpreferences.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -300,6 +301,13 @@ bool ClipboardHelperClient::sendCurrentConfig()
     if (identity != nullptr) {
         config.clientCertPem = identity->getCertificate();
         config.clientKeyPem = identity->getPrivateKey();
+    }
+
+    StreamingPreferences* prefs = StreamingPreferences::get();
+    if (prefs != nullptr) {
+        config.syncText = prefs->clipboardSyncText;
+        config.syncImage = prefs->clipboardSyncImage;
+        config.syncFile = prefs->clipboardSyncFile;
     }
 
     if (config.address.isEmpty() || config.httpsPort == 0 ||

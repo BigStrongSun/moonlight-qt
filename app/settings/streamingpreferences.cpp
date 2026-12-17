@@ -63,6 +63,11 @@ QVariantList StreamingPreferences::microphoneInputs() const
 #define SER_WINDOWMODE "windowmode"
 #define SER_KEEPLISTWINDOWVISIBLE "keepListWindowVisible"
 #define SER_MDNS "mdns"
+#define SER_CLIPBOARD_SYNC "clipboardsync"
+#define SER_CLIPBOARD_TEXT "clipboardtext"
+#define SER_CLIPBOARD_IMAGE "clipboardimage"
+#define SER_CLIPBOARD_FILE "clipboardfile"
+#define SER_FILEMAPPING "filemapping"
 #define SER_QUITAPPAFTER "quitAppAfter"
 #define SER_ABSTOUCHMODE "abstouchmode"
 #define SER_NATIVETOUCHPAD "nativeTouchpad"
@@ -323,6 +328,11 @@ void StreamingPreferences::reload()
     playAudioOnHost = settings.value(SER_HOSTAUDIO, false).toBool();
     multiController = settings.value(SER_MULTICONT, true).toBool();
     enableMdns = settings.value(SER_MDNS, true).toBool();
+    enableClipboardSync = settings.value(SER_CLIPBOARD_SYNC, true).toBool();
+    clipboardSyncText = settings.value(SER_CLIPBOARD_TEXT, true).toBool();
+    clipboardSyncImage = settings.value(SER_CLIPBOARD_IMAGE, true).toBool();
+    clipboardSyncFile = settings.value(SER_CLIPBOARD_FILE, true).toBool();
+    enableFileMapping = settings.value(SER_FILEMAPPING, true).toBool();
     quitAppAfter = settings.value(SER_QUITAPPAFTER, false).toBool();
     mouseMode = loadMouseMode(settings);
     m_HasMouseModeLaunchOverride = false;
@@ -831,6 +841,11 @@ void StreamingPreferences::save()
     settings.setValue(SER_HOSTAUDIO, playAudioOnHost);
     settings.setValue(SER_MULTICONT, multiController);
     settings.setValue(SER_MDNS, enableMdns);
+    settings.setValue(SER_CLIPBOARD_SYNC, enableClipboardSync);
+    settings.setValue(SER_CLIPBOARD_TEXT, clipboardSyncText);
+    settings.setValue(SER_CLIPBOARD_IMAGE, clipboardSyncImage);
+    settings.setValue(SER_CLIPBOARD_FILE, clipboardSyncFile);
+    settings.setValue(SER_FILEMAPPING, enableFileMapping);
     settings.setValue(SER_QUITAPPAFTER, quitAppAfter);
     saveMouseMode(settings, m_HasMouseModeLaunchOverride ? m_PersistedMouseMode : mouseMode);
     settings.setValue(SER_ABSTOUCHMODE, absoluteTouchMode);

@@ -223,6 +223,9 @@ private:
         context.serverCertificate = QSslCertificate(config.serverCertPem);
         context.clientCertificate = QSslCertificate(config.clientCertPem);
         context.clientPrivateKey = QSslKey(config.clientKeyPem, QSsl::Rsa);
+        context.syncText = config.syncText;
+        context.syncImage = config.syncImage;
+        context.syncFile = config.syncFile;
         if (context.serverCertificate.isNull() ||
                 context.clientCertificate.isNull() ||
                 context.clientPrivateKey.isNull()) {

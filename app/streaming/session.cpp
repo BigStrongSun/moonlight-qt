@@ -4586,8 +4586,10 @@ bool Session::startConnectionAsync()
 
     emit connectionStarted();
     startSunshineAbr();
-    startFileMappingUxProbe();
-    startFileMappingSmokeProbe();
+    if (m_Preferences->enableFileMapping) {
+        startFileMappingUxProbe();
+        startFileMappingSmokeProbe();
+    }
     return true;
 }
 
@@ -4633,7 +4635,7 @@ void Session::start()
     // Construct the clipboard sync helper process before the control receive
     // thread can possibly invoke clClipboardData(). Host frames are queued by
     // ClipboardHelperClient and flushed from the SDL loop.
-    if (m_ClipboardHelper == nullptr) {
+    if (m_Preferences->enableClipboardSync && m_ClipboardHelper == nullptr) {
         m_ClipboardHelper = new ClipboardHelperClient(m_Computer, this);
         m_ClipboardHelper->start();
     }

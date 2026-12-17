@@ -27,6 +27,9 @@ struct HostConfig {
     QByteArray serverCertPem;
     QByteArray clientCertPem;
     QByteArray clientKeyPem;
+    bool syncText = true;
+    bool syncImage = true;
+    bool syncFile = true;
 };
 
 struct Message {

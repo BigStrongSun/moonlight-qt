@@ -235,6 +235,11 @@ public:
     Q_PROPERTY(bool playAudioOnHost MEMBER playAudioOnHost NOTIFY playAudioOnHostChanged)
     Q_PROPERTY(bool multiController MEMBER multiController NOTIFY multiControllerChanged)
     Q_PROPERTY(bool enableMdns MEMBER enableMdns NOTIFY enableMdnsChanged)
+    Q_PROPERTY(bool enableClipboardSync MEMBER enableClipboardSync NOTIFY enableClipboardSyncChanged)
+    Q_PROPERTY(bool clipboardSyncText MEMBER clipboardSyncText NOTIFY clipboardSyncTextChanged)
+    Q_PROPERTY(bool clipboardSyncImage MEMBER clipboardSyncImage NOTIFY clipboardSyncImageChanged)
+    Q_PROPERTY(bool clipboardSyncFile MEMBER clipboardSyncFile NOTIFY clipboardSyncFileChanged)
+    Q_PROPERTY(bool enableFileMapping MEMBER enableFileMapping NOTIFY enableFileMappingChanged)
     Q_PROPERTY(bool quitAppAfter MEMBER quitAppAfter NOTIFY quitAppAfterChanged)
     enum MouseMode
     {
@@ -330,6 +335,11 @@ public:
     bool playAudioOnHost;
     bool multiController;
     bool enableMdns;
+    bool enableClipboardSync;
+    bool clipboardSyncText;
+    bool clipboardSyncImage;
+    bool clipboardSyncFile;
+    bool enableFileMapping;
     bool quitAppAfter;
     MouseMode mouseMode;
     MouseMode getMouseMode() const { return mouseMode; }
@@ -416,6 +426,11 @@ signals:
     void multiControllerChanged();
     void unsupportedFpsChanged();
     void enableMdnsChanged();
+    void enableClipboardSyncChanged();
+    void clipboardSyncTextChanged();
+    void clipboardSyncImageChanged();
+    void clipboardSyncFileChanged();
+    void enableFileMappingChanged();
     void quitAppAfterChanged();
     void mouseModeChanged();
     void absoluteTouchModeChanged();
