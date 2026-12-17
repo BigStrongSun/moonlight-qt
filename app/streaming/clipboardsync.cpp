@@ -584,6 +584,11 @@ void ClipboardSync::onIncomingFrame(QByteArray frame)
     if (kind != KIND_TEXT && kind != KIND_PNG && kind != KIND_REF) {
         return;
     }
+
+    if ((kind == KIND_TEXT && !m_HostContext.syncText) ||
+        (kind == KIND_PNG && !m_HostContext.syncImage)) {
+        return;
+    }
     QString id, mime, name;
     qint64 size = 0;
     if (kind == KIND_REF) {
@@ -614,6 +619,9 @@ void ClipboardSync::onIncomingFrame(QByteArray frame)
             !mime.startsWith(QStringLiteral("text/"))) {
             return;
         }
+    }
+    if (kind == KIND_REF && !name.isEmpty() && !m_HostContext.syncFile) {
+        return;
     }
     // A server may broadcast our own frames back while an image upload is
     // still pending. Such echoes must not cancel that upload or split the
@@ -800,6 +808,8 @@ void ClipboardSync::applyInboundFile(const QByteArray& bytes, const QString& nam
     f.close();
 
     rememberClipboard(QByteArray(), QImage());
+    // 刚落地的文件就是当前本地剪贴板；记下签名，避免 dataChanged 回声把它原样上传回主机
+    m_LastFileSignature = safeName + QLatin1Char('|') + QString::number(bytes.size());
 
     // Qt 在 Windows 上会把 urls 呈现为 CF_HDROP，资源管理器等可直接粘贴成文件
     QMimeData* mime = new QMimeData();
@@ -811,6 +821,10 @@ void ClipboardSync::applyInboundFile(const QByteArray& bytes, const QString& nam
 
 void ClipboardSync::sendLocalFileOutbound(const QMimeData* mimeData)
 {
+    if (!m_HostContext.syncFile) {
+        return;
+    }
+
     QString path;
     const QList<QUrl> urls = mimeData->urls();
     for (const QUrl& url : urls) {
@@ -896,6 +910,10 @@ void ClipboardSync::sendClipboardPng(const QByteArray& png,
                                      const QString& sourceDescription,
                                      quint32 token)
 {
+    if (!m_HostContext.syncImage) {
+        return;
+    }
+
     const QByteArray sourceUtf8 = sourceDescription.isEmpty()
             ? QByteArrayLiteral("unknown source")
             : sourceDescription.toUtf8();
@@ -925,6 +943,10 @@ void ClipboardSync::sendClipboardPng(const QByteArray& png,
 
 void ClipboardSync::sendTextOutbound(const QByteArray& utf8, quint32 token)
 {
+    if (!m_HostContext.syncText) {
+        return;
+    }
+
     if (utf8.isEmpty()) {
         return;
     }
