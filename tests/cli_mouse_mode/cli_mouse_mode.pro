@@ -1,4 +1,4 @@
-QT += core qml
+QT += core qml multimedia
 CONFIG += console c++17
 CONFIG -= app_bundle
 TEMPLATE = app
