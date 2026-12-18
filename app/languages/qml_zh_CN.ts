@@ -5814,6 +5814,10 @@
         <translation>关闭异地直连</translation>
     </message>
     <message>
+        <source>Both devices may be behind strict NATs, which can prevent a direct connection.</source>
+        <translation>两端可能都处于严格 NAT 之后，这可能无法建立直连。</translation>
+    </message>
+    <message>
         <source>Live</source>
         <translation>运行中</translation>
     </message>
@@ -9937,9 +9941,4 @@
         <translation>所选麦克风不可用</translation>
     </message>
 </context>
-        <message>
-            <source>Both devices may be behind strict NATs, which can prevent a direct connection.</source>
-            <translation>两端可能都处于严格 NAT 之后，这可能无法建立直连。</translation>
-        </message>
-    </context>
 </TS>

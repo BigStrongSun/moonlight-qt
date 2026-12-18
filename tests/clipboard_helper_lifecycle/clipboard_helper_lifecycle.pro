@@ -1,4 +1,4 @@
-QT += core gui network
+QT += core gui network qml
 CONFIG += c++17 console
 CONFIG -= app_bundle
 TEMPLATE = app
