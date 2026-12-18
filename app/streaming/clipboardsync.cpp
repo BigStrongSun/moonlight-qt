@@ -5,6 +5,7 @@
 
 #include <QBuffer>
 #include <QDir>
+#include <QStandardPaths>
 #include <QFile>
 #include <QClipboard>
 #include <QGuiApplication>
@@ -694,7 +695,7 @@ void ClipboardSync::onIncomingFrame(QByteArray frame)
         (kind == KIND_PNG && !m_HostContext.syncImage)) {
         return;
     }
-    QString id, mime;
+    QString id, mime, name;
     qint64 size = 0;
     if (kind == KIND_REF) {
         // Payload is a small UTF-8 JSON descriptor: {"id":"...","mime":"...","size":N}.
@@ -708,6 +709,7 @@ void ClipboardSync::onIncomingFrame(QByteArray frame)
         QJsonObject obj = doc.object();
         id = obj.value(QStringLiteral("id")).toString();
         mime = obj.value(QStringLiteral("mime")).toString();
+        name = obj.value(QStringLiteral("name")).toString();
         const double declaredSize = obj.value(QStringLiteral("size")).toDouble(-1);
         if (!std::isfinite(declaredSize) || declaredSize < 0 || declaredSize > MAX_BLOB_BYTES ||
             std::floor(declaredSize) != declaredSize) {
@@ -719,7 +721,7 @@ void ClipboardSync::onIncomingFrame(QByteArray frame)
             return;
         }
         if (mime != QStringLiteral("image/png") && !mime.startsWith(QStringLiteral("text/")) &&
-            mime != QLatin1String(FILE_OFFER_MIME)) {
+            mime != QLatin1String(FILE_OFFER_MIME) && name.isEmpty()) {
             return;
         }
     }
@@ -781,8 +783,8 @@ void ClipboardSync::onIncomingFrame(QByteArray frame)
     if (kind == KIND_REF) {
         // A file offer is never part of a text/image burst, whatever its token
         // (the host's agent numbers every offer it sends).
-        if (token == 0 || mime == QLatin1String(FILE_OFFER_MIME)) {
-            fetchRefAndApply(id, mime, size);
+        if (token == 0 || mime == QLatin1String(FILE_OFFER_MIME) || !name.isEmpty()) {
+            fetchRefAndApply(id, mime, size, name);
             return;
         }
 
@@ -972,6 +974,28 @@ bool ClipboardSync::offerLocalFiles(const QStringList& paths)
         return false;
     }
 
+    // merged+optimized: send the first regular file as an eager name-based REF
+    // (application/octet-stream + name) so foundation-sunshine hosts receive it.
+    {
+        QString first;
+        for (const QString& p : paths) {
+            const QFileInfo fi(p);
+            if (fi.isFile()) { first = p; break; }
+        }
+        if (first.isEmpty()) { return false; }
+        const QFileInfo fi(first);
+        const qint64 fsize = fi.size();
+        if (fsize <= 0 || fsize > MAX_BLOB_BYTES) { return false; }
+        const QString sig = fi.fileName() + QLatin1Char('|') + QString::number(fsize);
+        if (m_HaveClipboardSnapshot && sig == m_LastFileSignature) { return true; }
+        QFile rf(first);
+        if (!rf.open(QIODevice::ReadOnly)) { return false; }
+        const QByteArray fbytes = rf.read(MAX_BLOB_BYTES);
+        rf.close();
+        m_LastFileSignature = sig;
+        uploadAndSendRef(fbytes, QStringLiteral("application/octet-stream"), 0, fi.fileName());
+        return true;
+    }
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     if (paths.isEmpty()) {
         return false;
@@ -1849,7 +1873,8 @@ void ClipboardSync::readBlobReply(
         });
 }
 
-void ClipboardSync::uploadAndSendRef(const QByteArray& payload, const QString& mime, quint32 token)
+void ClipboardSync::uploadAndSendRef(const QByteArray& payload, const QString& mime, quint32 token,
+                                          const QString& name)
 {
     QUrl url;
     if (!m_Active || payload.size() > MAX_BLOB_BYTES || m_BlobReplies.size() >= 4 ||
@@ -1868,7 +1893,7 @@ void ClipboardSync::uploadAndSendRef(const QByteArray& payload, const QString& m
     req.setSslConfiguration(sslConfig);
 
     readBlobReply(nam()->post(req, payload), 16 * 1024,
-                  [this, mime, token, payloadSize = payload.size()](const QByteArray& response,
+                  [this, mime, token, name, payloadSize = payload.size()](const QByteArray& response,
                                                                     const QString&) {
                       const QJsonDocument doc = QJsonDocument::fromJson(response);
                       const QString id = doc.object().value(QStringLiteral("id")).toString();
@@ -1882,6 +1907,9 @@ void ClipboardSync::uploadAndSendRef(const QByteArray& payload, const QString& m
                       meta.insert(QStringLiteral("id"), id);
                       meta.insert(QStringLiteral("mime"), mime);
                       meta.insert(QStringLiteral("size"), static_cast<double>(payloadSize));
+                      if (!name.isEmpty()) {
+                          meta.insert(QStringLiteral("name"), name);
+                      }
                       QByteArray frame;
                       m_LastOutboundRef = QJsonDocument(meta).toJson(QJsonDocument::Compact);
                       if (encodeFrame(KIND_REF, token, m_LastOutboundRef, frame)) {
@@ -1890,12 +1918,47 @@ void ClipboardSync::uploadAndSendRef(const QByteArray& payload, const QString& m
                   });
 }
 
-void ClipboardSync::fetchRefAndApply(const QString& id, const QString& mime, qint64 advertisedSize)
+void ClipboardSync::applyInboundFile(const QByteArray& bytes, const QString& name)
 {
-    fetchBlob(id, advertisedSize, [this, mime](const QByteArray& bytes, const QString& fetchedMime) {
+    if (bytes.isEmpty() || name.isEmpty()) { return; }
+    QClipboard* cb = QGuiApplication::clipboard();
+    if (cb == nullptr) { return; }
+    const QString safeName = QFileInfo(name).fileName();
+    if (safeName.isEmpty() || safeName == QLatin1String(".") || safeName == QLatin1String("..")) {
+        ClipboardLog::warn("ClipboardSync: dropping inbound file with unusable name");
+        return;
+    }
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (dir.isEmpty()) { dir = QDir::homePath() + QStringLiteral("/Moonlight"); }
+    dir += QStringLiteral("/ClipboardInbox");
+    if (!QDir().mkpath(dir)) {
+        ClipboardLog::warn("ClipboardSync: cannot create inbox '%s'", dir.toUtf8().constData());
+        return;
+    }
+    const QString path = dir + QLatin1Char('/') + safeName;
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        ClipboardLog::warn("ClipboardSync: cannot write inbox file (%s)", f.errorString().toUtf8().constData());
+        return;
+    }
+    f.write(bytes); f.close();
+    rememberClipboard(QByteArray(), QImage());
+    m_LastFileSignature = safeName + QLatin1Char('|') + QString::number(bytes.size());
+    QMimeData* mime = new QMimeData();
+    mime->setUrls({QUrl::fromLocalFile(path)});
+    cb->setMimeData(mime);
+    ClipboardLog::info("ClipboardSync: received file '%s' (%lld bytes) into inbox", safeName.toUtf8().constData(), static_cast<long long>(bytes.size()));
+}
+
+void ClipboardSync::fetchRefAndApply(const QString& id, const QString& mime, qint64 advertisedSize,
+                                   const QString& name)
+{
+    fetchBlob(id, advertisedSize, [this, mime, name](const QByteArray& bytes, const QString& fetchedMime) {
         Q_UNUSED(fetchedMime);
         // Trust the REF descriptor's mime over Content-Type.
-        if (mime == QStringLiteral("image/png")) {
+        if (!name.isEmpty()) {
+            applyInboundFile(bytes, name);
+        } else if (mime == QStringLiteral("image/png")) {
             applyInboundPng(bytes);
         } else if (mime.startsWith(QStringLiteral("text/"))) {
             applyInboundText(bytes);

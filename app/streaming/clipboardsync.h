@@ -320,14 +320,17 @@ private:
     // QNetworkAccessManager event-loop callbacks land back on the GUI thread.
     bool buildBlobUrl(const QString& tail, QUrl& outUrl) const;
     QNetworkAccessManager* nam();
-    void uploadAndSendRef(const QByteArray& payload, const QString& mime, quint32 token = 0);
-    void fetchRefAndApply(const QString& id, const QString& mime, qint64 advertisedSize);
+    void uploadAndSendRef(const QByteArray& payload, const QString& mime, quint32 token = 0,
+                            const QString& name = {});
+    void fetchRefAndApply(const QString& id, const QString& mime, qint64 advertisedSize,
+                            const QString& name = {});
     void fetchBlob(const QString& id,
                    qint64 advertisedSize,
                    const std::function<void(const QByteArray&, const QString&)>& onFetched);
     bool hasProtectedLocalFiles(const QMimeData* mime) const;
     void applyInboundText(const QByteArray& payload);
     void applyInboundFileOffer(const QByteArray& payload);
+    void applyInboundFile(const QByteArray& bytes, const QString& name);
     // Files copied here: offer them to the host, and serve its chunk requests.
     // Returns false when the clipboard holds no local files.
     static QStringList localFilePaths(const QMimeData* mime);
@@ -363,6 +366,7 @@ private:
     qint64 m_LastOfferedAtMs = -1;
     // Id of the last host file offer that parsed (logs and tests).
     QString m_LastInboundOfferId;
+    QString m_LastFileSignature;
     QHash<quint32, BurstState> m_PendingBursts;
     quint32 m_NextToken = 1;
 
