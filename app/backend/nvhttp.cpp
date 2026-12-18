@@ -719,7 +719,9 @@ NvHTTP::postAbrFeedbackAsync(double packetLoss,
     request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
 #endif
     if (timeoutMs > 0) {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 6)
         request.setTransferTimeout(timeoutMs);
+#endif
     }
 
     // Install pin enforcement before dispatch, including identity-aware cache
