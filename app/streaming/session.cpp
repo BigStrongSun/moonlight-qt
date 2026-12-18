@@ -378,6 +378,12 @@ CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
 Session* Session::s_ActiveSession;
 QSemaphore Session::s_ActiveSessionSemaphore(1);
 
+bool Session::s_isSecondaryInstance = false;
+void Session::setSecondaryInstance(bool secondary)
+{
+    s_isSecondaryInstance = secondary;
+}
+
 class AbrFeedbackTask : public QRunnable
 {
 public:

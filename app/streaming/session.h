@@ -132,6 +132,9 @@ class Session : public QObject
     friend class AsyncConnectionStartThread;
 
 public:
+    // fork: keep-list-window policy (main.cpp sets this per launch mode)
+    static void setSecondaryInstance(bool secondary);
+    static bool s_isSecondaryInstance;
     explicit Session(NvComputer* computer,
                      NvApp& app,
                      StreamingPreferences *preferences = nullptr,
