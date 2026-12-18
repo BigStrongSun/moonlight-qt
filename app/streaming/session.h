@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QSemaphore>
-#include <QPointer>
 #include <QPoint>
 #include <QJsonArray>
 #include <QQuickWindow>
@@ -25,8 +24,6 @@
 #include "video/overlaymenubutton.h"
 #include "backend/usbforwardingtunnel.h"
 #include "video/overlaytoast.h"
-#include "microphoneintent.h"
-#include "pendingmicrophonetoast.h"
 #ifndef STEAM_LINK
 #include "micstream.h"
 #endif
@@ -146,18 +143,12 @@ public:
     Q_INVOKABLE bool followsScreenResolution() const;
     Q_INVOKABLE void start();
     Q_INVOKABLE void interrupt();
-    Q_INVOKABLE void raiseWindow();
     Q_PROPERTY(QStringList launchWarnings MEMBER m_LaunchWarnings NOTIFY launchWarningsChanged);
 
     static
     void getDecoderInfo(SDL_Window* window,
                         bool& isHardwareAccelerated, bool& isFullScreenOnly,
                         bool& isHdrSupported, QSize& maxResolution);
-
-    // 只有正常启动的实例才是"主机选择窗口"。CLI 拉起的实例（stream/quit/pair）
-    // 只负责呈现一路串流画面，必须沿用原行为：串流期间隐藏自己的 Qt 窗口，
-    // 否则每路串流都会多带一个 segue 窗口。
-    static void setSecondaryInstance(bool secondary);
 
     static Session* get()
     {
@@ -272,8 +263,6 @@ private:
     void requestRuntimeBitrateChange(int bitrateKbps);
     void startRuntimeBitrateWorker();
     void showStreamingToast(const QString& message, int durationMs = 2000);
-    void showMicrophoneError(const QString& message);
-    void retryMicrophoneError();
     bool supportsSunshineCursorShortcut() const;
     void processQtOverlayEvents();
     void updateFileMappingMenuState();
@@ -473,7 +462,7 @@ private:
     Overlay::OverlayManager m_OverlayManager;
     bool m_WasCapturedBeforeMenu;  // 菜单打开前鼠标是否处于捕获状态
     bool m_DeferCaptureRestore;    // 延迟恢复鼠标捕获（全屏切换等）
-    MicrophoneIntent m_MicrophoneIntent; // Session event thread only
+    bool m_PendingMicToggle;       // 延迟麦克风切换（避免堆损坏）
 #ifdef MOONLIGHT_ENABLE_FUNCTION_TESTS
     // Developer-only test harness. All replay/UI behavior lives behind this
     // boundary so production Session code keeps only integration hooks.
@@ -485,9 +474,6 @@ private:
     RTP_VIDEO_STATS m_LastAbrVideoStats;
     std::shared_ptr<std::atomic_bool> m_AbrFeedbackInFlight;
     std::shared_ptr<std::atomic_int> m_AbrCurrentBitrateKbps;
-
-    // 2026-12-06: 主线程持有的 NvHTTP，供 ABR 反馈复用同一连接
-    class NvHTTP* m_AbrHttp = nullptr;
     // Runtime bitrate requests coalesce here; a single background worker
     // applies the newest value so HTTP never blocks the stream loop.
     std::atomic_int m_PendingRuntimeBitrateKbps { 0 };
@@ -495,7 +481,6 @@ private:
     OverlayMenuPanel* m_MenuPanel; // Qt-based overlay menu window
     OverlayMenuButton* m_MenuButton = nullptr; // Qt-based floating menu button
     OverlayToast* m_Toast;           // Qt-based toast notification
-    PendingMicrophoneToast m_PendingMicrophoneToast;
     QVector<QPair<QString, int>> m_PendingStreamingToasts;
 #ifdef Q_OS_DARWIN
     std::unique_ptr<MacNotchSpace> m_MacNotchSpace;
@@ -535,13 +520,8 @@ private:
     static CONNECTION_LISTENER_CALLBACKS k_ConnCallbacks;
     static Session* s_ActiveSession;
     static QSemaphore s_ActiveSessionSemaphore;
-    static bool s_isSecondaryInstance;
 #ifndef STEAM_LINK
     MicStream* m_MicStream;
-    QPointer<MicStream> m_PendingMicFailureSource;
-    QString m_PendingMicFailureMessage;
-    quint64 m_MicGeneration = 0;
-    quint64 m_PendingMicFailureGeneration = 0;
 #else
     void* m_MicStream;
 #endif

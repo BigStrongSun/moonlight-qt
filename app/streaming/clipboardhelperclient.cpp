@@ -3,7 +3,6 @@
 #include "backend/identitymanager.h"
 #include "backend/nvcomputer.h"
 #include "clipboardipc.h"
-#include "settings/streamingpreferences.h"
 #ifdef Q_OS_MACOS
 #include "settings/streamingpreferences.h"
 #endif
@@ -328,12 +327,6 @@ bool ClipboardHelperClient::sendCurrentConfig()
         config.clientKeyPem = identity->getPrivateKey();
     }
 
-    StreamingPreferences* prefs = StreamingPreferences::get();
-    if (prefs != nullptr) {
-        config.syncText = prefs->clipboardSyncText;
-        config.syncImage = prefs->clipboardSyncImage;
-        config.syncFile = prefs->clipboardSyncFile;
-    }
 #ifdef Q_OS_MACOS
     // macOS-only toggle: host file copies are offered as downloads here, so
     // the user can opt out. Other platforms keep file sync enabled.
