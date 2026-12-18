@@ -3,9 +3,7 @@
 #include "backend/identitymanager.h"
 #include "backend/nvcomputer.h"
 #include "clipboardipc.h"
-#ifdef Q_OS_MACOS
 #include "settings/streamingpreferences.h"
-#endif
 
 #include <QCoreApplication>
 #include <QDir>
@@ -325,6 +323,11 @@ bool ClipboardHelperClient::sendCurrentConfig()
     if (identity != nullptr) {
         config.clientCertPem = identity->getCertificate();
         config.clientKeyPem = identity->getPrivateKey();
+    }
+    if (StreamingPreferences* prefs = StreamingPreferences::get()) {
+        config.syncText = prefs->clipboardSyncText;
+        config.syncImage = prefs->clipboardSyncImage;
+        config.syncFile = prefs->clipboardSyncFile;
     }
 
 #ifdef Q_OS_MACOS

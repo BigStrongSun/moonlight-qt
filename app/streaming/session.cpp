@@ -4740,8 +4740,10 @@ bool Session::startConnectionAsync(const ReconnectBudget* budget)
 #endif
     m_AbrCurrentBitrateKbps->store(negotiatedBitrateKbps());
     startSunshineAbr(budget);
-    startFileMappingUxProbe();
-    startFileMappingSmokeProbe();
+    if (m_Preferences->enableFileMapping) {
+        startFileMappingUxProbe();
+        startFileMappingSmokeProbe();
+    }
     if (m_Preferences->enableMicrophone) {
         // Use the deferred mic toggle mechanism instead of QueuedConnection to avoid
         // heap corruption when creating QAudioSource within nested event loops (processEvents).
@@ -4792,7 +4794,7 @@ void Session::start()
     // Construct the clipboard sync helper process before the control receive
     // thread can possibly invoke clClipboardData(). Host frames are queued by
     // ClipboardHelperClient and flushed from the SDL loop.
-    if (m_ClipboardHelper == nullptr) {
+    if (m_Preferences->enableClipboardSync && m_ClipboardHelper == nullptr) {
         m_ClipboardHelper = new ClipboardHelperClient(m_Computer, this);
         m_ClipboardHelper->start();
     }

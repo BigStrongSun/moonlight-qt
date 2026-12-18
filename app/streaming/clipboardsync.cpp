@@ -456,7 +456,10 @@ void ClipboardSync::setHostContext(const ClipboardSyncHostContext& hostContext)
         m_HostContext.httpsPort == hostContext.httpsPort &&
         m_HostContext.serverCertificate == hostContext.serverCertificate &&
         m_HostContext.clientCertificate == hostContext.clientCertificate &&
-        m_HostContext.clientPrivateKey == hostContext.clientPrivateKey) {
+        m_HostContext.clientPrivateKey == hostContext.clientPrivateKey &&
+        m_HostContext.syncText == hostContext.syncText &&
+        m_HostContext.syncImage == hostContext.syncImage &&
+        m_HostContext.syncFile == hostContext.syncFile) {
         return;
     }
     // Pooled TLS connections must not survive a change of paired identity.
@@ -685,6 +688,10 @@ void ClipboardSync::onIncomingFrame(QByteArray frame)
         return;
     }
     if (kind != KIND_TEXT && kind != KIND_PNG && kind != KIND_REF) {
+        return;
+    }
+    if ((kind == KIND_TEXT && !m_HostContext.syncText) ||
+        (kind == KIND_PNG && !m_HostContext.syncImage)) {
         return;
     }
     QString id, mime;
@@ -961,6 +968,10 @@ bool ClipboardSync::isRepeatedFileCopy(const QStringList& paths) const
 
 bool ClipboardSync::offerLocalFiles(const QStringList& paths)
 {
+    if (!m_HostContext.syncFile) {
+        return false;
+    }
+
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     if (paths.isEmpty()) {
         return false;
@@ -1168,6 +1179,10 @@ void ClipboardSync::sendClipboardPng(const QByteArray& png,
                                      const QString& sourceDescription,
                                      quint32 token)
 {
+    if (!m_HostContext.syncImage) {
+        return;
+    }
+
     const QByteArray sourceUtf8 = sourceDescription.isEmpty()
             ? QByteArrayLiteral("unknown source")
             : sourceDescription.toUtf8();
@@ -1197,6 +1212,10 @@ void ClipboardSync::sendClipboardPng(const QByteArray& png,
 
 void ClipboardSync::sendTextOutbound(const QByteArray& utf8, quint32 token)
 {
+    if (!m_HostContext.syncText) {
+        return;
+    }
+
     if (utf8.isEmpty()) {
         return;
     }

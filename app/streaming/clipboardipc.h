@@ -31,6 +31,9 @@ struct HostConfig {
     // helper ignores host file offers instead of downloading them. Defaults
     // to true so older peers keep the historical behavior.
     bool fileSyncEnabled = true;
+    bool syncText = true;
+    bool syncImage = true;
+    bool syncFile = true;
 };
 
 struct Message {

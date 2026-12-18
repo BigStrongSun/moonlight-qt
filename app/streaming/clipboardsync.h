@@ -41,6 +41,9 @@ struct ClipboardSyncHostContext
     QSslCertificate serverCertificate;
     QSslCertificate clientCertificate;
     QSslKey clientPrivateKey;
+    bool syncText = true;
+    bool syncImage = true;
+    bool syncFile = true;
 };
 
 // Non-macOS helper builds route every QClipboard access through this
