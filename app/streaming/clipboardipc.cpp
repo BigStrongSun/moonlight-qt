@@ -103,6 +103,7 @@ QByteArray encodeConfigure(quint32 sequence, const HostConfig& config)
     host.insert(QStringLiteral("syncText"), config.syncText);
     host.insert(QStringLiteral("syncImage"), config.syncImage);
     host.insert(QStringLiteral("syncFile"), config.syncFile);
+    host.insert(QStringLiteral("fileSyncEnabled"), config.fileSyncEnabled);
 
     QJsonObject obj = baseMessage(MessageType::Configure, sequence);
     obj.insert(QStringLiteral("host"), host);
@@ -221,6 +222,9 @@ bool decodeLine(const QByteArray& line, Message& outMessage, QString& outError)
             outMessage.config.syncText = host.value(QStringLiteral("syncText")).toBool(true);
             outMessage.config.syncImage = host.value(QStringLiteral("syncImage")).toBool(true);
             outMessage.config.syncFile = host.value(QStringLiteral("syncFile")).toBool(true);
+            // Absent or non-boolean value means an older peer: keep file sync on.
+            outMessage.config.fileSyncEnabled =
+                host.value(QStringLiteral("fileSyncEnabled")).toBool(true);
             return true;
         }
     case MessageType::HostFrame:

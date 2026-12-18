@@ -56,7 +56,9 @@ QVariantList StreamingPreferences::microphoneInputs() const
 #define SER_MULTICONT "multicontroller"
 #define SER_AUDIOCFG "audiocfg"
 #define SER_VIDEOCFG "videocfg"
-#define SER_PYROWAVE "enablepyrowave"
+#define SER_LEGACY_PYROWAVE "enablepyrowave"
+#define SER_PYROWAVEBITRATE "pyrowavebitrate"
+#define SER_PYROWAVEAUTOADJUSTBITRATE "pyrowaveautoadjustbitrate"
 #define SER_HDR "hdr"
 #define SER_YUV444 "yuv444"
 #define SER_VIDEODEC "videodec"
@@ -70,8 +72,10 @@ QVariantList StreamingPreferences::microphoneInputs() const
 #define SER_FILEMAPPING "filemapping"
 #define SER_QUITAPPAFTER "quitAppAfter"
 #define SER_ABSTOUCHMODE "abstouchmode"
+#define SER_POINTERREGIONLOCK "pointerregionlock"
 #define SER_NATIVETOUCHPAD "nativeTouchpad"
 #define SER_DUALSENSEHAPTICSMODE "dualSenseHapticsMode"
+#define SER_DUALSENSEBTHAPTICSGAIN "dualSenseBtHapticsGain"
 #define SER_STARTWINDOWED "startwindowed"
 #define SER_FRAMEPACING "framepacing"
 #define SER_VIDEOENHANCEMENT "videoenhancement"
@@ -85,6 +89,7 @@ QVariantList StreamingPreferences::microphoneInputs() const
 #define SER_CONNWARNINGS "connwarnings"
 #define SER_CONFWARNINGS "confwarnings"
 #define SER_UIDISPLAYMODE "uidisplaymode"
+#define SER_CLOSEACTION "closeaction"
 #define SER_REMEMBERWINDOWPOSITION "rememberwindowposition"
 #define SER_RICHPRESENCE "richpresence"
 #define SER_GAMEPADMOUSE "gamepadmouse"
@@ -119,6 +124,7 @@ QVariantList StreamingPreferences::microphoneInputs() const
 #define SER_AUTOUPDATECHECK "autoupdatecheck"
 #define SER_USBFORWARDING "usbforwarding"
 #define SER_USBFORWARDINGBOUND "usbforwardingbound"
+#define SER_FILECLIPBOARDSYNC "fileClipboardSync"
 #define SER_RENDERER "renderer"
 #define SER_BACKGROUNDSOURCE "backgroundsource"
 #define SER_BACKGROUNDIMAGEAPI "backgroundimageapi"
@@ -219,6 +225,16 @@ StreamingPreferences::StreamingPreferences(QQmlEngine* qmlEngine)
             &StreamingPreferences::pyrowaveCompatibilityChanged);
     connect(this, &StreamingPreferences::hdrModeChanged, this,
             &StreamingPreferences::pyrowaveCompatibilityChanged);
+    connect(this, &StreamingPreferences::displayModeChanged, this,
+            &StreamingPreferences::recommendedBitrateChanged);
+    connect(this, &StreamingPreferences::enableYUV444Changed, this,
+            &StreamingPreferences::recommendedBitrateChanged);
+    connect(this, &StreamingPreferences::enableHdrChanged, this,
+            &StreamingPreferences::recommendedBitrateChanged);
+    connect(this, &StreamingPreferences::streamResolutionScaleChanged, this,
+            &StreamingPreferences::recommendedBitrateChanged);
+    connect(this, &StreamingPreferences::streamResolutionScaleRatioChanged, this,
+            &StreamingPreferences::recommendedBitrateChanged);
 }
 
 StreamingPreferences* StreamingPreferences::get(QQmlEngine *qmlEngine)
@@ -272,6 +288,15 @@ bool StreamingPreferences::pyrowaveForcedByEnvironment() const
     return qEnvironmentVariableIntValue("MOONLIGHT_ENABLE_PYROWAVE") == 1;
 }
 
+void StreamingPreferences::resolveVideoPipeline(int videoFormat, VideoDecoderSelection& decoder,
+                                                RendererSelection& renderer)
+{
+    if (videoFormat == VIDEO_FORMAT_PYROWAVE) {
+        decoder = VDS_FORCE_HARDWARE;
+        renderer = RS_VULKAN;
+    }
+}
+
 bool StreamingPreferences::pyrowaveColorOverridesCompatible() const
 {
     if (enableHdr && hdrMode != HDR_PQ && hdrMode != HDR_HLG) {
@@ -310,8 +335,9 @@ void StreamingPreferences::reload()
     width = settings.value(SER_WIDTH, 1920).toInt();
     height = settings.value(SER_HEIGHT, 1080).toInt();
     fps = settings.value(SER_FPS, 60).toInt();
+    followScreenResolution = settings.value("followScreenResolution", false).toBool();
+    followScreenFps = settings.value("followScreenFps", false).toBool();
     enableYUV444 = settings.value(SER_YUV444, false).toBool();
-    bitrateKbps = settings.value(SER_BITRATE, getDefaultBitrate(width, height, fps, enableYUV444)).toInt();
     fecPercentage = settings.value("fecPercentage", -2).toInt();
     if (fecPercentage < -2 || fecPercentage > 100)
         fecPercentage = -2;
@@ -320,7 +346,6 @@ void StreamingPreferences::reload()
         fecPercentage >= 0 ? fecPercentage : settings.value("fixedFecPercentage", 20).toInt();
     if (fixedFecPercentage < 0 || fixedFecPercentage > 100)
         fixedFecPercentage = 20;
-    autoAdjustBitrate = settings.value(SER_AUTOADJUSTBITRATE, true).toBool();
     enableSunshineAbr = settings.value(SER_SUNSHINEABR, false).toBool();
     ignoreAspectRatio = settings.value(SER_IGNORE_ASPECT_RATIO, true).toBool();
     enableVsync = settings.value(SER_VSYNC, true).toBool();
@@ -337,6 +362,16 @@ void StreamingPreferences::reload()
     mouseMode = loadMouseMode(settings);
     m_HasMouseModeLaunchOverride = false;
     m_PersistedMouseMode = mouseMode;
+    mouseModeShortcutHintShown = loadMouseModeShortcutHintShown(settings);
+    const int storedPointerRegionLock =
+        settings.value(SER_POINTERREGIONLOCK, static_cast<int>(PointerRegionLockMode::PRL_AUTO))
+            .toInt();
+    if (storedPointerRegionLock >= PointerRegionLockMode::PRL_AUTO &&
+        storedPointerRegionLock <= PointerRegionLockMode::PRL_ALWAYS) {
+        pointerRegionLockMode = static_cast<PointerRegionLockMode>(storedPointerRegionLock);
+    } else {
+        pointerRegionLockMode = PointerRegionLockMode::PRL_AUTO;
+    }
     absoluteTouchMode = settings.value(SER_ABSTOUCHMODE, true).toBool();
     enableNativeTouchpad = settings.value(SER_NATIVETOUCHPAD, false).toBool();
 #ifdef Q_OS_WIN32
@@ -357,6 +392,8 @@ void StreamingPreferences::reload()
         dualSenseHapticsMode = DSHM_EMULATED;
     }
 #endif
+    dualSenseBtHapticsGain =
+        qBound(50, settings.value(SER_DUALSENSEBTHAPTICSGAIN, 200).toInt(), 400);
     framePacing = settings.value(SER_FRAMEPACING, false).toBool();
     videoEnhancement = settings.value(SER_VIDEOENHANCEMENT, false).toBool();
     enableMicrophone = settings.value(SER_MICROPHONE, false).toBool();
@@ -365,6 +402,9 @@ void StreamingPreferences::reload()
     autoUpdateCheck = settings.value(SER_AUTOUPDATECHECK, true).toBool();
     usbForwardingEnabled = settings.value(SER_USBFORWARDING, false).toBool();
     m_UsbForwardingBoundDevices = settings.value(SER_USBFORWARDINGBOUND, QStringList()).toStringList();
+    // macOS-only in the UI; the flag only gates the macOS host->client file
+    // download path, so other platforms simply keep the default.
+    fileClipboardSyncEnabled = settings.value(SER_FILECLIPBOARDSYNC, true).toBool();
 
     streamResolutionScale = settings.value(SER_STREAMRESOLUTIONSCALE, false).toBool();
     streamResolutionScaleRatio = settings.value(SER_STREAMRESOLUTIONSCALERATIO, 100).toInt();
@@ -384,6 +424,7 @@ void StreamingPreferences::reload()
     swapMouseButtons = settings.value(SER_SWAPMOUSEBUTTONS, false).toBool();
     swapWinAltKeys = settings.value(SER_SWAPWINALTKEYS, false).toBool();
     muteOnFocusLoss = settings.value(SER_MUTEONFOCUSLOSS, false).toBool();
+    playbackVolume = qBound(0, settings.value("playbackVolume", 100).toInt(), 100);
     backgroundGamepad = settings.value(SER_BACKGROUNDGAMEPAD, false).toBool();
     m_PersistedGamepadUiNavigation = settings.value(SER_GAMEPADUINAVIGATION, true).toBool();
     enableGamepadUiNavigation = m_HasGamepadUiNavigationLaunchOverride
@@ -424,7 +465,11 @@ void StreamingPreferences::reload()
                                                   static_cast<int>(AudioConfig::AC_STEREO)).toInt());
     videoCodecConfig = static_cast<VideoCodecConfig>(settings.value(SER_VIDEOCFG,
                                                   static_cast<int>(VideoCodecConfig::VCC_AUTO)).toInt());
-    enablePyrowave = settings.value(SER_PYROWAVE, false).toBool();
+    const bool migratePyrowave =
+        videoCodecConfig == VCC_AUTO && settings.value(SER_LEGACY_PYROWAVE, false).toBool();
+    if (videoCodecConfig < VCC_AUTO || videoCodecConfig > VCC_FORCE_PYROWAVE) {
+        videoCodecConfig = VCC_AUTO;
+    }
     videoDecoderSelection = static_cast<VideoDecoderSelection>(settings.value(SER_VIDEODEC,
                                                   static_cast<int>(VideoDecoderSelection::VDS_AUTO)).toInt());
     rendererSelection = static_cast<RendererSelection>(settings.value(SER_RENDERER,
@@ -437,6 +482,11 @@ void StreamingPreferences::reload()
                                                static_cast<int>(settings.value(SER_STARTWINDOWED, true).toBool() ? UIDisplayMode::UI_WINDOWED
                                                                                                                  : UIDisplayMode::UI_MAXIMIZED)).toInt());
     keepListWindowVisible = settings.value(SER_KEEPLISTWINDOWVISIBLE, true).toBool();
+    bool validCloseAction = false;
+    const int savedCloseAction = settings.value(SER_CLOSEACTION, CA_EXIT).toInt(&validCloseAction);
+    closeAction = validCloseAction && savedCloseAction >= CA_ASK && savedCloseAction <= CA_EXIT
+                      ? static_cast<CloseAction>(savedCloseAction)
+                      : CA_EXIT;
     rememberWindowPosition = settings.value(SER_REMEMBERWINDOWPOSITION, true).toBool();
     language = static_cast<Language>(settings.value(SER_LANGUAGE,
                                                     static_cast<int>(Language::LANG_AUTO)).toInt());
@@ -507,6 +557,26 @@ void StreamingPreferences::reload()
     if (videoCodecConfig == VCC_FORCE_HEVC_HDR_DEPRECATED) {
         videoCodecConfig = VCC_AUTO;
         enableHdr = true;
+    }
+
+    m_LegacyBitrateKbps = settings.value(SER_BITRATE, 0).toInt();
+    m_PyrowaveBitrateKbps = settings.value(SER_PYROWAVEBITRATE, 0).toInt();
+    if (migratePyrowave) {
+        videoCodecConfig = VCC_FORCE_PYROWAVE;
+        // The old single value belonged to the requested PyroWave
+        // session. Do not let it become a high-bitrate legacy fallback.
+        if (!settings.contains(SER_PYROWAVEBITRATE)) {
+            m_PyrowaveBitrateKbps = m_LegacyBitrateKbps;
+        }
+        m_LegacyBitrateKbps = 0;
+    }
+    if (m_LegacyBitrateKbps <= 0) {
+        m_LegacyBitrateKbps = getDefaultBitrate(width, height, fps, enableYUV444);
+    }
+    bitrateKbps =
+        videoCodecConfig == VCC_FORCE_PYROWAVE ? m_PyrowaveBitrateKbps : m_LegacyBitrateKbps;
+    if (bitrateKbps <= 0) {
+        bitrateKbps = recommendedBitrateKbps();
     }
 }
 
@@ -822,6 +892,16 @@ void StreamingPreferences::setGamepadUiNavigationEnabled(bool enabled)
     emit enableGamepadUiNavigationChanged();
 }
 
+void StreamingPreferences::savePlaybackVolume(int percent)
+{
+    percent = qBound(0, percent, 100);
+    if (percent != playbackVolume) {
+        playbackVolume = percent;
+        // A stream may have temporary CLI overrides; persist only this setting.
+        QSettings().setValue(QStringLiteral("playbackVolume"), percent);
+    }
+}
+
 void StreamingPreferences::save()
 {
     QSettings settings;
@@ -829,11 +909,17 @@ void StreamingPreferences::save()
     settings.setValue(SER_WIDTH, width);
     settings.setValue(SER_HEIGHT, height);
     settings.setValue(SER_FPS, fps);
-    settings.setValue(SER_BITRATE, bitrateKbps);
+    settings.setValue("followScreenResolution", followScreenResolution);
+    settings.setValue("followScreenFps", followScreenFps);
+    const bool pyrowave = videoCodecConfig == VCC_FORCE_PYROWAVE;
+    settings.setValue(SER_BITRATE, pyrowave ? m_LegacyBitrateKbps : bitrateKbps);
+    settings.setValue(SER_PYROWAVEBITRATE, pyrowave ? bitrateKbps : m_PyrowaveBitrateKbps);
+    // Keep the fixed bitrate when the settings are opened by an older client.
+    settings.setValue(SER_AUTOADJUSTBITRATE, false);
+    settings.setValue(SER_PYROWAVEAUTOADJUSTBITRATE, false);
     settings.setValue("fecPercentage", fecPercentage);
     settings.setValue("fixedFecPercentage",
                       fecPercentage >= 0 ? fecPercentage : fixedFecPercentage);
-    settings.setValue(SER_AUTOADJUSTBITRATE, autoAdjustBitrate);
     settings.setValue(SER_SUNSHINEABR, enableSunshineAbr);
     settings.setValue(SER_IGNORE_ASPECT_RATIO, ignoreAspectRatio);
     settings.setValue(SER_VSYNC, enableVsync);
@@ -848,9 +934,12 @@ void StreamingPreferences::save()
     settings.setValue(SER_FILEMAPPING, enableFileMapping);
     settings.setValue(SER_QUITAPPAFTER, quitAppAfter);
     saveMouseMode(settings, m_HasMouseModeLaunchOverride ? m_PersistedMouseMode : mouseMode);
+    saveMouseModeShortcutHintShown(settings, mouseModeShortcutHintShown);
+    settings.setValue(SER_POINTERREGIONLOCK, static_cast<int>(pointerRegionLockMode));
     settings.setValue(SER_ABSTOUCHMODE, absoluteTouchMode);
     settings.setValue(SER_NATIVETOUCHPAD, enableNativeTouchpad);
     settings.setValue(SER_DUALSENSEHAPTICSMODE, dualSenseHapticsMode);
+    settings.setValue(SER_DUALSENSEBTHAPTICSGAIN, dualSenseBtHapticsGain);
     settings.setValue(SER_FRAMEPACING, framePacing);
     settings.setValue(SER_VIDEOENHANCEMENT, videoEnhancement);
     settings.setValue(SER_STREAMRESOLUTIONSCALE, streamResolutionScale);
@@ -876,12 +965,13 @@ void StreamingPreferences::save()
     settings.setValue(SER_HDRMAXAVERAGEBRIGHTNESS, hdrMaxAverageBrightness);
     settings.setValue(SER_YUV444, enableYUV444);
     settings.setValue(SER_VIDEOCFG, static_cast<int>(videoCodecConfig));
-    settings.setValue(SER_PYROWAVE, enablePyrowave);
+    settings.remove(SER_LEGACY_PYROWAVE);
     settings.setValue(SER_VIDEODEC, static_cast<int>(videoDecoderSelection));
     settings.setValue(SER_RENDERER, static_cast<int>(rendererSelection));
     settings.setValue(SER_WINDOWMODE, static_cast<int>(windowMode));
     settings.setValue(SER_KEEPLISTWINDOWVISIBLE, keepListWindowVisible);
     settings.setValue(SER_UIDISPLAYMODE, static_cast<int>(uiDisplayMode));
+    settings.setValue(SER_CLOSEACTION, static_cast<int>(closeAction));
     settings.setValue(SER_REMEMBERWINDOWPOSITION, rememberWindowPosition);
     settings.setValue(SER_LANGUAGE, static_cast<int>(language));
     settings.setValue(SER_BACKGROUNDSOURCE, static_cast<int>(m_BackgroundSource));
@@ -912,6 +1002,152 @@ void StreamingPreferences::save()
     settings.setValue(SER_AUTOUPDATECHECK, autoUpdateCheck);
     settings.setValue(SER_USBFORWARDING, usbForwardingEnabled);
     settings.setValue(SER_USBFORWARDINGBOUND, m_UsbForwardingBoundDevices);
+    settings.setValue(SER_FILECLIPBOARDSYNC, fileClipboardSyncEnabled);
+}
+
+StreamingPreferences::VideoCodecConfig StreamingPreferences::legacyVideoCodecConfig() const
+{
+    return videoCodecConfig == VCC_FORCE_PYROWAVE ? VCC_AUTO : videoCodecConfig;
+}
+
+bool StreamingPreferences::pyrowaveRequested() const
+{
+    return videoCodecConfig == VCC_FORCE_PYROWAVE ||
+           (videoCodecConfig == VCC_AUTO && pyrowaveForcedByEnvironment());
+}
+
+int StreamingPreferences::getPyrowaveBitrate(int width, int height, int fps, bool hdr)
+{
+    // Initial 4:2:0 recommendation, approximating the upstream 35 dB / H=2
+    // objective quality curve at 60 FPS. These are engineering anchors, not
+    // guaranteed quality thresholds. HDR uses provisional 20% headroom.
+    // https://github.com/Themaister/pyrowave/blob/master/eval-results/objective-bitrate-evaluation.md
+    static const struct
+    {
+        qint64 pixels;
+        int kbps;
+    } anchors[] = {
+        { 1280 * 720, 125000 },
+        { 1920 * 1080, 220000 },
+        { 2560 * 1440, 290000 },
+        { 3840 * 2160, 300000 },
+    };
+
+    if (width <= 0 || height <= 0 || fps <= 0) {
+        return 500;
+    }
+    const qint64 pixels = static_cast<qint64>(width) * height;
+    double at60 = anchors[0].kbps * (static_cast<double>(pixels) / anchors[0].pixels);
+    for (int i = 1; i < 4 && pixels > anchors[0].pixels; ++i) {
+        if (pixels <= anchors[i].pixels) {
+            at60 = anchors[i - 1].kbps + (anchors[i].kbps - anchors[i - 1].kbps) *
+                                             (static_cast<double>(pixels - anchors[i - 1].pixels) /
+                                              (anchors[i].pixels - anchors[i - 1].pixels));
+            break;
+        }
+        if (i == 3) {
+            at60 = anchors[i].kbps * (static_cast<double>(pixels) / anchors[i].pixels);
+        }
+    }
+    // Every frame is independent: unlike HEVC/AV1, FPS scales linearly.
+    return qRound(qBound(500.0, at60 * fps / 60.0 * (hdr ? 1.2 : 1.0), 800000.0));
+}
+
+int StreamingPreferences::recommendedBitrateKbps() const
+{
+    return recommendedBitrateForDisplayMode(width, height, fps);
+}
+
+int StreamingPreferences::recommendedBitrateForDisplayMode(int width, int height, int fps) const
+{
+    return calculateRecommendedBitrate(width, height, fps, videoCodecConfig == VCC_FORCE_PYROWAVE);
+}
+
+int StreamingPreferences::calculateRecommendedBitrate(int width, int height, int fps,
+                                                      bool pyrowave) const
+{
+    if (pyrowave || followScreenResolution || followScreenFps) {
+        const QSize scaled =
+            scaleStreamResolution(QSize(width, height), streamResolutionScalePercent());
+        width = scaled.width();
+        height = scaled.height();
+    }
+    return pyrowave ? getPyrowaveBitrate(width, height, fps, enableHdr)
+                    : getDefaultBitrate(width, height, fps, enableYUV444);
+}
+
+QSize StreamingPreferences::scaleStreamResolution(const QSize& resolution, int scalePercent)
+{
+    if (scalePercent == 100) {
+        return resolution;
+    }
+    // Keep scaled stream dimensions aligned to 8 pixels.
+    return QSize((resolution.width() * scalePercent / 100 / 8) * 8,
+                 (resolution.height() * scalePercent / 100 / 8) * 8);
+}
+
+bool StreamingPreferences::canFollowScreenResolution(const QSize& resolution,
+                                                     const QSize& decoderLimit, int scalePercent)
+{
+    const QSize videoSize = scaleStreamResolution(resolution, scalePercent);
+    return !videoSize.isEmpty() &&
+           (decoderLimit.isEmpty() || qint64(videoSize.width()) * videoSize.height() <=
+                                          qint64(decoderLimit.width()) * decoderLimit.height());
+}
+
+void StreamingPreferences::setVideoCodecConfig(VideoCodecConfig codec)
+{
+    if (codec == videoCodecConfig || codec < VCC_AUTO || codec > VCC_FORCE_PYROWAVE ||
+        codec == VCC_FORCE_HEVC_HDR_DEPRECATED) {
+        return;
+    }
+    const bool wasPyrowave = videoCodecConfig == VCC_FORCE_PYROWAVE;
+    const bool nowPyrowave = codec == VCC_FORCE_PYROWAVE;
+    if (wasPyrowave != nowPyrowave) {
+        if (wasPyrowave) {
+            m_PyrowaveBitrateKbps = bitrateKbps;
+            bitrateKbps = m_LegacyBitrateKbps;
+        } else {
+            m_LegacyBitrateKbps = bitrateKbps;
+            bitrateKbps = m_PyrowaveBitrateKbps;
+        }
+    }
+    videoCodecConfig = codec;
+    if (bitrateKbps <= 0) {
+        bitrateKbps = recommendedBitrateKbps();
+    }
+    emit videoCodecConfigChanged();
+    emit bitrateChanged();
+    emit recommendedBitrateChanged();
+}
+
+void StreamingPreferences::setBitrateLaunchOverride(int kbps)
+{
+    m_BitrateLaunchOverride = kbps;
+}
+
+int StreamingPreferences::bitrateForCodec(bool pyrowave) const
+{
+    if (pyrowave == (videoCodecConfig == VCC_FORCE_PYROWAVE)) {
+        return m_BitrateLaunchOverride.value_or(bitrateKbps);
+    }
+
+    // Environment opt-in and codec fallback can use the inactive profile.
+    const int saved = pyrowave ? m_PyrowaveBitrateKbps : m_LegacyBitrateKbps;
+    return saved > 0 ? saved : calculateRecommendedBitrate(width, height, fps, pyrowave);
+}
+
+void StreamingPreferences::setBitrateForCodec(bool pyrowave, int kbps)
+{
+    if (pyrowave == (videoCodecConfig == VCC_FORCE_PYROWAVE)) {
+        m_BitrateLaunchOverride.reset();
+        bitrateKbps = kbps;
+        emit bitrateChanged();
+    } else if (pyrowave) {
+        m_PyrowaveBitrateKbps = kbps;
+    } else {
+        m_LegacyBitrateKbps = kbps;
+    }
 }
 
 int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool yuv444)

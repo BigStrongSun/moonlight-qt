@@ -30,6 +30,10 @@ struct HostConfig {
     bool syncText = true;
     bool syncImage = true;
     bool syncFile = true;
+    // macOS-only preference passed from the main process: when false the
+    // helper ignores host file offers instead of downloading them. Defaults
+    // to true so older peers keep the historical behavior.
+    bool fileSyncEnabled = true;
 };
 
 struct Message {

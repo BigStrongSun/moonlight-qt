@@ -8,6 +8,9 @@
 
 #include <atomic>
 #include <memory>
+#ifdef HAVE_EASYTIER
+#include "backend/easytier.h"
+#endif
 #include <mutex>
 #include <optional>
 
@@ -36,6 +39,7 @@ struct MountState;
 class DualSenseHapticsRenderer;
 class QScreen;
 #ifdef Q_OS_DARWIN
+class MacNotchSpace;
 class MacQtEventPumpInputGuard;
 #endif
 #ifdef MOONLIGHT_ENABLE_FUNCTION_TESTS
@@ -120,6 +124,8 @@ public:
     }
 };
 
+class ReconnectBudget;
+
 class Session : public QObject
 {
     Q_OBJECT
@@ -136,7 +142,8 @@ public:
                      std::optional<bool> launchUseVdd = std::nullopt);
     virtual ~Session();
 
-    Q_INVOKABLE bool initialize(QQuickWindow* qtWindow);
+    Q_INVOKABLE bool initialize(QQuickWindow* qtWindow, const QSize& decoderLimit);
+    Q_INVOKABLE bool followsScreenResolution() const;
     Q_INVOKABLE void start();
     Q_INVOKABLE void interrupt();
     Q_INVOKABLE void raiseWindow();
@@ -175,8 +182,6 @@ public:
 
     void setShouldExit(bool quitHostApp = false);
 
-    // These route window-state operations through Qt only for the native
-    // Wayland stream window. All other platforms retain SDL's behavior.
     bool isStreamingWindowFullscreen() const;
     bool usesQtWaylandStreamWindow() const;
     void minimizeStreamingWindow();
@@ -213,7 +218,7 @@ private:
 
     void exec();
 
-    bool startConnectionAsync();
+    bool startConnectionAsync(const ReconnectBudget* budget);
 
     // Attempt to silently re-establish a streaming session after an
     // unexpected network interruption. Returns true if streaming resumed.
@@ -228,7 +233,9 @@ private:
 
     bool validateLaunch(SDL_Window* testWindow);
 
-    void emitLaunchWarning(QString text);
+    // Returns false when configuration warnings are disabled and nothing was queued.
+    bool emitLaunchWarning(QString text);
+    void markMouseModeShortcutHintShown();
 
     bool populateDecoderProperties(SDL_Window* window);
 
@@ -244,6 +251,7 @@ private:
                              int& width, int& height);
 
     void toggleFullscreen();
+    bool setSdlWindowFullscreen(bool fullscreen);
 
     // Qt-based overlay menu
     void showQtOverlayMenu(std::optional<QPoint> pointerGlobalPosition = std::nullopt,
@@ -255,6 +263,7 @@ private:
     bool isStreamingWindowMinimized() const;
     void syncQtOverlayWindowsWithSdlWindowState();
     QRect qtOverlayParentGeometry() const;
+    QRect qtOverlayButtonBounds() const;
     QPoint qtOverlayPositionForSdlPoint(int x, int y) const;
 #ifdef HAS_QT_SDL_WAYLAND_BRIDGE
     void syncWaylandSdlWindowState();
@@ -375,7 +384,8 @@ private:
     void startMicrophone();
     void stopMicrophone();
 
-    void startSunshineAbr();
+    int negotiatedBitrateKbps() const;
+    void startSunshineAbr(const ReconnectBudget* budget);
     void stopSunshineAbr();
     void sendSunshineAbrFeedback();
     void startFileMappingUxProbe();
@@ -398,9 +408,13 @@ private:
     bool m_IsFullScreen;
     SupportedVideoFormatList m_SupportedVideoFormats; // Sorted in order of descending priority
     STREAM_CONFIGURATION m_StreamConfig;
+    QSize m_BaseStreamResolution;
     DECODER_RENDERER_CALLBACKS m_VideoCallbacks;
     AUDIO_RENDERER_CALLBACKS m_AudioCallbacks;
     NvComputer* m_Computer;
+#ifdef HAVE_EASYTIER
+    std::shared_ptr<EasyTier::Route> m_DirectRoute;
+#endif
     NvApp m_App;
     QString m_LaunchDisplayName;
     QString m_ClientDisplayName;
@@ -409,7 +423,8 @@ private:
     IVideoDecoder* m_VideoDecoder;
     SDL_mutex* m_DecoderLock;
     bool m_AudioDisabled;
-    bool m_AudioMuted;
+    std::atomic_bool m_AudioMuted;
+    std::atomic_int m_PlaybackVolume;
     Uint32 m_FullScreenFlag;
     QQuickWindow* m_QtWindow;
     QWindow* m_WaylandStreamWindow;
@@ -420,11 +435,19 @@ private:
     int m_MouseEmulationRefCount;
     int m_FlushingWindowEventsRef;
     QStringList m_LaunchWarnings;
-    bool m_ShouldExit;
+    bool m_MouseModeLaunchHintShown = false;
+    std::atomic_bool m_ShouldExit;
 
     // Graceful reconnect state
-    bool m_ConnectionInterrupted;        // set by clConnectionTerminated for recoverable errors
-    bool m_SuppressConnectionErrorDialog; // suppress error dialogs during reconnect attempts
+    std::atomic_bool m_ConnectionInterrupted;
+    enum class ReconnectState
+    {
+        Inactive,
+        Attempt,
+        Terminated
+    };
+    std::atomic<ReconnectState> m_ReconnectState{ ReconnectState::Inactive };
+    bool isReconnecting() const { return m_ReconnectState.load() != ReconnectState::Inactive; }
     // True after the first decode unit of the current connection. Set on the
     // decoder thread (push or pull renderer), read on the connection thread.
     std::atomic<bool> m_HasReceivedVideo;
@@ -473,7 +496,9 @@ private:
     OverlayMenuButton* m_MenuButton = nullptr; // Qt-based floating menu button
     OverlayToast* m_Toast;           // Qt-based toast notification
     PendingMicrophoneToast m_PendingMicrophoneToast;
+    QVector<QPair<QString, int>> m_PendingStreamingToasts;
 #ifdef Q_OS_DARWIN
+    std::unique_ptr<MacNotchSpace> m_MacNotchSpace;
     std::unique_ptr<MacQtEventPumpInputGuard> m_MacQtEventPumpInputGuard;
 #endif
     OverlayMenuPanel::FileMappingState m_FileMappingState;

@@ -1,5 +1,8 @@
-QT += core quick network quickcontrols2 svg widgets gui-private
+QT += core concurrent quick network quickcontrols2 svg widgets gui-private
 !config_SL: QT += multimedia
+# Linux StatusNotifier requires a registered host, not just its watcher.
+# Keep builds without Qt D-Bus (e.g. embedded targets) supported.
+linux:!config_SL:!embedded:qtHaveModule(dbus): QT += dbus
 CONFIG += c++17
 
 unix:!macx {
@@ -24,6 +27,11 @@ MOONLIGHT_NUMERIC_VERSION = $$system($$VERSION_PYTHON $$VERSION_SCRIPT --source-
 
 isEmpty(MOONLIGHT_VERSION): MOONLIGHT_VERSION = $$cat(version.txt)
 isEmpty(MOONLIGHT_NUMERIC_VERSION): MOONLIGHT_NUMERIC_VERSION = $$cat(version.txt)
+
+build_version_header.input = $$PWD/buildversion.h.in
+build_version_header.output = $$OUT_PWD/generated/buildversion.h
+QMAKE_SUBSTITUTES += build_version_header
+INCLUDEPATH += $$OUT_PWD/generated
 
 # Precompile QML files to avoid writing qmlcache on portable versions.
 # Since this binds the app against the Qt runtime version, we will only
@@ -184,9 +192,21 @@ win32 {
     CONFIG += ffmpeg libplacebo
     !disable-pyrowave:config_pyrowave: CONFIG += pyrowave
 }
+win32:!winrt:contains(QT_ARCH, x86_64): CONFIG += easytier
+macx: CONFIG += easytier
+easytier {
+    DEFINES += HAVE_EASYTIER
+    win32: LIBS += -lcrypt32
+    macx {
+        LIBS += -framework Security
+        SOURCES += backend/easytierkeychain.mm
+    }
+    SOURCES += backend/easytier.cpp backend/easytierruntime.cpp
+    HEADERS += backend/easytier.h
+}
 win32:!winrt {
     DEFINES += HAVE_WINDOWS_RAW_TOUCHPAD HAVE_WINDOWS_PEN_INPUT HAVE_PHYSICAL_DS5_HAPTICS
-    LIBS += -lhid
+    LIBS += -lhid -lsetupapi
     SOURCES += \
         streaming/input/wintouchpad.cpp \
         streaming/input/winpen.cpp
@@ -281,6 +301,8 @@ SOURCES += \
     gui/appmodel.cpp \
     streaming/streamutils.cpp \
     backend/autoupdatechecker.cpp \
+    backend/updatemanifest.cpp \
+    backend/updatefeed.cpp \
     backend/portableupdateinstaller.cpp \
     path.cpp \
     settings/mappingmanager.cpp \
@@ -290,6 +312,8 @@ SOURCES += \
     gui/windowswindowchrome.cpp \
     streaming/video/overlaymanager.cpp \
     streaming/video/overlaymenupanel.cpp \
+    streaming/audio/systemvolume.cpp \
+    streaming/audio/systemvolumecontroller.cpp \
     streaming/video/overlaybuttonposition.cpp \
     streaming/video/overlaymenubutton.cpp \
     streaming/video/overlaytoast.cpp \
@@ -322,7 +346,9 @@ HEADERS += \
     backend/computerseeker.h \
     backend/identitymanager.h \
     backend/nvcomputer.h \
+    backend/hostphysicaldisplaymode.h \
     backend/nvhttp.h \
+    backend/reconnectbudget.h \
     backend/usbforwardingcapability.h \
     backend/nvpairingmanager.h \
     backend/computermanager.h \
@@ -349,11 +375,13 @@ HEADERS += \
     streaming/clipboardhelperclient.h \
     streaming/clipboardipc.h \
     streaming/audio/renderers/renderer.h \
+    streaming/audio/playbackvolume.h \
     streaming/audio/dualsensehaptics.h \
     streaming/audio/dualsensehapticscalibration.h \
     streaming/audio/dualsensehapticsrouting.h \
     streaming/audio/dualsensehapticsstream.h \
     streaming/audio/dualsensehapticscontrol.h \
+    streaming/audio/dualsensehapticsbt.h \
     streaming/audio/renderers/sdl.h \
     gui/computermodel.h \
     gui/appmodel.h \
@@ -361,10 +389,13 @@ HEADERS += \
     streaming/bandwidth.h \
     streaming/streamutils.h \
     backend/autoupdatechecker.h \
+    backend/updatemanifest.h \
+    backend/updatefeed.h \
     backend/portableupdateinstaller.h \
     path.h \
     settings/mappingmanager.h \
     gui/sdlgamepadkeynavigation.h \
+    gui/shortcuttext.h \
     gui/windowplacement.h \
     gui/windowsdisplaygeometry.h \
     gui/windowswindowchrome.h \
@@ -378,6 +409,8 @@ HEADERS += \
     streaming/video/overlaytoasteventstate.h \
     streaming/video/overlaytoast.h \
     backend/systemproperties.h \
+    backend/statusnotifierhost.h \
+    gui/quitawareapplication.h \
     imageutils.h \
     pipwbackground.h \
     uifont.h
@@ -393,10 +426,14 @@ HEADERS += \
 macx {
     HEADERS += \
         gui/macwindowchrome.h \
+        streaming/macnotchspace.h \
+        streaming/macstreamoverlays.h \
         streaming/video/macqteventpumpinputguard.h \
         streaming/video/overlayeventmonitor_mac.h
     SOURCES += \
         gui/macwindowchrome.mm \
+        streaming/macnotchspace.mm \
+        streaming/macstreamoverlays.mm \
         streaming/video/macqteventpumpinputguard.mm \
         streaming/video/overlayeventmonitor_mac.mm
 }
@@ -809,4 +846,3 @@ macx {
 }
 
 VERSION = "$$MOONLIGHT_NUMERIC_VERSION"
-DEFINES += VERSION_STR=\\\"$$MOONLIGHT_VERSION\\\"
