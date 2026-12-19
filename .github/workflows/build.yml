@@ -834,7 +834,9 @@ jobs:
                      avcodec_find_decoder_by_name("libdav1d"));
         }
         EOF
-        "$RUNNER_TEMP/check-ffmpeg"
+        # Run against the source-built FFmpeg, not Qt-bundled libavcodec that
+        # LD_LIBRARY_PATH would otherwise resolve first.
+        LD_LIBRARY_PATH=/usr/local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} "$RUNNER_TEMP/check-ffmpeg"
 
     - name: Show ccache stats
       run: ccache --show-stats
