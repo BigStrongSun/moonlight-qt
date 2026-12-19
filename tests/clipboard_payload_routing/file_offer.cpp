@@ -219,7 +219,7 @@ protected:
             posts.append(
                 { request.value(0), request.value(1), buffer->mid(end + 4, length), error });
             buffer->clear();
-            socket->write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            socket->write("HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n{\"id\":\"x\"}");
             socket->disconnectFromHost();
         });
         socket->startServerEncryption();
@@ -481,62 +481,27 @@ bool runMacOutboundFileTransfer(QTextStream& err, bool finderOrigin)
     };
     if (!check(wait([&] { return !outbound.isEmpty(); }) && outbound.size() == 1 &&
                    outbound.first().size() >= 10 &&
-                   outbound.first()[1] == ClipboardSync::KIND_FILE_OFFER,
-               "copied file emits only a kind 4 offer, not its icon or path", err)) {
+                   outbound.first()[1] == ClipboardSync::KIND_REF,
+               "copied file emits only a kind 3 eager REF, not its icon or path", err)) {
         sync.stop();
         return false;
     }
-    FileOffer offer;
-    if (!check(FileOffer::parse(outbound.first().mid(10), offer) && offer.entries.size() == 1 &&
-                   offer.entries[0].size == quint64(contents.size()) &&
-                   offer.entries[0].path == std::u16string(u"测试 文件.txt") &&
+    // The eager REF names the copied file and carries its size, never the path.
+    const QJsonObject ref = QJsonDocument::fromJson(outbound.first().mid(10)).object();
+    if (!check(ref.value(QStringLiteral("name")).toString() == QStringLiteral("测试 文件.txt") &&
+                   ref.value(QStringLiteral("size")).toDouble() ==
+                       static_cast<double>(contents.size()) &&
                    !outbound.first().contains(directory.path().toUtf8()),
-               "outbound offer describes the copied file", err)) {
+               "outbound eager REF describes the copied file by name", err)) {
         sync.stop();
         return false;
     }
-    auto pull = [&](const QString& ticket, int offset, int length) {
-        const QByteArray payload = pullJson({ { "ticket", ticket },
-                                              { "id", offer.id },
-                                              { "index", 0 },
-                                              { "offset", offset },
-                                              { "length", length } });
-        QByteArray frame;
-        frame.append(char(1));
-        frame.append(char(ClipboardSync::KIND_FILE_PULL));
-        const quint32 token = 0;
-        const quint32 size = qToLittleEndian(quint32(payload.size()));
-        frame.append(reinterpret_cast<const char*>(&token), sizeof(token));
-        frame.append(reinterpret_cast<const char*>(&size), sizeof(size));
-        frame.append(payload);
-        sync.handleIncomingFrame(frame.constData(), frame.size());
-    };
-    const QString firstTicket = QStringLiteral("00000000000000000000000000000001");
-    const QString secondTicket = QStringLiteral("00000000000000000000000000000002");
-    pull(firstTicket, 0, 5);
-    ok &= check(wait([&] { return server.posts.size() >= 1; }),
-                "host receives first requested chunk", err);
-    pull(secondTicket, 5, contents.size() - 5);
-    ok &= check(wait([&] { return server.posts.size() >= 2; }),
-                "host receives second requested chunk", err);
-    if (server.posts.size() >= 2) {
-        const QByteArray prefix("/api/v1/file-transfer/chunk/");
-        ok &= check(server.posts[0].method == "POST" && server.posts[1].method == "POST" &&
-                        server.posts[0].path == prefix + firstTicket.toLatin1() &&
-                        server.posts[1].path == prefix + secondTicket.toLatin1() &&
-                        server.posts[0].body + server.posts[1].body == contents &&
-                        server.posts[0].error.isEmpty() && server.posts[1].error.isEmpty(),
-                    "kind 5 requests return exact file bytes to their HTTPS tickets", err);
-    }
-    const QString missingTicket = QStringLiteral("00000000000000000000000000000003");
-    QFile::remove(path);
-    pull(missingTicket, 0, 5);
-    ok &=
-        check(wait([&] { return server.posts.size() >= 3; }) && server.posts[2].method == "POST" &&
-                  server.posts[2].path ==
-                      QByteArray("/api/v1/file-transfer/chunk/") + missingTicket.toLatin1() &&
-                  server.posts[2].body.isEmpty() && server.posts[2].error == "gone",
-              "a removed file sends a gone error instead of bytes", err);
+    // The bytes were pushed to the host blob endpoint; no host pull is needed.
+    ok &= check(wait([&] { return server.posts.size() >= 1; }) &&
+                    server.posts[0].method == "POST" &&
+                    server.posts[0].path.endsWith("/api/v1/clipboard/blob") &&
+                    server.posts[0].body == contents,
+                "the copied file is eagerly uploaded to the host", err);
     sync.stop();
     clipboard->clear();
     return ok;

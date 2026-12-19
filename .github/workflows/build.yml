@@ -819,7 +819,7 @@ jobs:
         sudo cp -a "$RUNNER_TEMP/ffmpeg-install/usr/local/." /usr/local/
         sudo ldconfig
         test "$(pkg-config --variable=prefix libavcodec)" = /usr/local
-        cc -x c - -o "$RUNNER_TEMP/check-ffmpeg" $(pkg-config --cflags --libs libavcodec) -lcrypto <<'EOF'
+        cc -x c - -o "$RUNNER_TEMP/check-ffmpeg" $(pkg-config --cflags --libs libavcodec) -Wl,--no-as-needed -lcrypto <<'EOF'
         #include <libavcodec/avcodec.h>
         int main(void) {
             return !(avcodec_find_decoder_by_name("h264_v4l2m2m") &&
