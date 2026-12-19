@@ -1025,7 +1025,7 @@ jobs:
     - name: Retire superseded macOS installers after an explicit tag rebuild
       if: github.event_name == 'workflow_dispatch' && inputs.publish_release
       env:
-        GH_TOKEN: ${{ secrets.GH_BOT_TOKEN }}
+        GH_TOKEN: ${{ github.token }}
         RELEASE_TAG: ${{ github.ref_name }}
       shell: bash
       run: |
