@@ -1003,8 +1003,10 @@ bool ClipboardSync::offerLocalFiles(const QStringList& paths)
         const QByteArray fbytes = rf.read(MAX_BLOB_BYTES);
         rf.close();
         m_LastFileSignature = sig;
-        uploadAndSendRef(fbytes, QStringLiteral("application/octet-stream"), 0, fi.fileName());
-        return true;
+        if (uploadAndSendRef(fbytes, QStringLiteral("application/octet-stream"), 0, fi.fileName())) {
+            return true;
+        }
+        // No host to upload to: fall through to the synchronous name-only offer below.
     }
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     if (paths.isEmpty()) {
@@ -1868,14 +1870,14 @@ void ClipboardSync::readBlobReply(
         });
 }
 
-void ClipboardSync::uploadAndSendRef(const QByteArray& payload, const QString& mime, quint32 token,
+bool ClipboardSync::uploadAndSendRef(const QByteArray& payload, const QString& mime, quint32 token,
                                      const QString& name)
 {
     QUrl url;
     if (!m_Active || payload.size() > MAX_BLOB_BYTES || m_BlobReplies.size() >= 4 ||
         !buildBlobUrl(QStringLiteral("/blob"), url)) {
         m_HaveClipboardSnapshot = false;
-        return;
+        return false;
     }
     QNetworkRequest req(url);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
@@ -1911,6 +1913,7 @@ void ClipboardSync::uploadAndSendRef(const QByteArray& payload, const QString& m
                           emit outboundFrame(frame);
                       }
                   });
+    return true;
 }
 
 void ClipboardSync::applyInboundFile(const QByteArray& bytes, const QString& name)

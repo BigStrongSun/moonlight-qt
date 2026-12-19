@@ -4,7 +4,7 @@ CONFIG -= app_bundle
 TEMPLATE = app
 TARGET = clipboard_helper_lifecycle
 INCLUDEPATH += ../../app ../../moonlight-common-c/moonlight-common-c/src
-SOURCES += main.cpp ../../app/streaming/clipboardhelperclient.cpp ../../app/streaming/clipboardipc.cpp
+SOURCES += main.cpp streamingpreferences_stub.cpp ../../app/streaming/clipboardhelperclient.cpp ../../app/streaming/clipboardipc.cpp
 HEADERS += ../../app/streaming/clipboardhelperclient.h ../../app/streaming/clipboardipc.h
 win32 {
     INCLUDEPATH += ../../libs/windows/include/x64/SDL2

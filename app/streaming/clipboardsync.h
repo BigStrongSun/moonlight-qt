@@ -315,7 +315,7 @@ private:
     // QNetworkAccessManager event-loop callbacks land back on the GUI thread.
     bool buildBlobUrl(const QString& tail, QUrl& outUrl) const;
     QNetworkAccessManager* nam();
-    void uploadAndSendRef(const QByteArray& payload, const QString& mime, quint32 token = 0,
+    bool uploadAndSendRef(const QByteArray& payload, const QString& mime, quint32 token = 0,
                           const QString& name = {});
     void fetchRefAndApply(const QString& id, const QString& mime, qint64 advertisedSize,
                           const QString& name = {});
