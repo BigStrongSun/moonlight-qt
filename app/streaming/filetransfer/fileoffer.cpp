@@ -421,6 +421,13 @@ struct FileOfferDownloader::Core
         QSslConfiguration ssl(QSslConfiguration::defaultConfiguration());
         ssl.setLocalCertificate(host.clientCertificate);
         ssl.setPrivateKey(host.clientPrivateKey);
+        if (!host.serverCertificate.isNull()) {
+            // Trust the pinned host certificate directly so macOS SecureTransport
+            // does not reject the self-signed chain as an untrusted root CA.
+            auto cas = ssl.caCertificates();
+            cas << host.serverCertificate;
+            ssl.setCaCertificates(cas);
+        }
         request.setSslConfiguration(ssl);
         if (offset != 0) {
             request.setRawHeader("Range",
