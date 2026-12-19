@@ -1953,6 +1953,7 @@ void ClipboardSync::applyInboundFile(const QByteArray& bytes, const QString& nam
     m_LastFileSignature = safeName + QLatin1Char('|') + QString::number(bytes.size());
     QMimeData* mime = new QMimeData();
     mime->setUrls({ QUrl::fromLocalFile(path) });
+#ifndef Q_OS_MACOS
     if (clipboardBridgeNeeded()) {
         // QClipboard belongs to the GUI thread; handing the file list over
         // there keeps OLE happy (the engine runs on its own thread).
@@ -1961,6 +1962,9 @@ void ClipboardSync::applyInboundFile(const QByteArray& bytes, const QString& nam
     } else {
         cb->setMimeData(mime);
     }
+#else
+    cb->setMimeData(mime);
+#endif
     ClipboardLog::info("ClipboardSync: received file '%s' (%lld bytes) into inbox",
                        safeName.toUtf8().constData(), static_cast<long long>(bytes.size()));
 }
