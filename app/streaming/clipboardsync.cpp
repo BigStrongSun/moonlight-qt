@@ -973,6 +973,7 @@ bool ClipboardSync::offerLocalFiles(const QStringList& paths)
         return false;
     }
 
+#if !defined(Q_OS_MACOS)
     // merged+optimized: send the first regular file as an eager name-based REF
     // (application/octet-stream + name) so foundation-sunshine hosts receive it.
     {
@@ -1009,6 +1010,7 @@ bool ClipboardSync::offerLocalFiles(const QStringList& paths)
         }
         // No host to upload to: fall through to the synchronous name-only offer below.
     }
+#endif
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     if (paths.isEmpty()) {
         return false;
