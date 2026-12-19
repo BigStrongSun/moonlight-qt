@@ -1003,7 +1003,8 @@ bool ClipboardSync::offerLocalFiles(const QStringList& paths)
         const QByteArray fbytes = rf.read(MAX_BLOB_BYTES);
         rf.close();
         m_LastFileSignature = sig;
-        if (uploadAndSendRef(fbytes, QStringLiteral("application/octet-stream"), 0, fi.fileName())) {
+        if (uploadAndSendRef(fbytes, QStringLiteral("application/octet-stream"), 0,
+                             fi.fileName())) {
             return true;
         }
         // No host to upload to: fall through to the synchronous name-only offer below.
