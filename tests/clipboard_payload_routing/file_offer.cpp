@@ -219,7 +219,8 @@ protected:
             posts.append(
                 { request.value(0), request.value(1), buffer->mid(end + 4, length), error });
             buffer->clear();
-            socket->write("HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n{\"id\":\"x\"}");
+            socket->write(
+                "HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n{\"id\":\"x\"}");
             socket->disconnectFromHost();
         });
         socket->startServerEncryption();
@@ -480,8 +481,7 @@ bool runMacOutboundFileTransfer(QTextStream& err, bool finderOrigin)
         return condition();
     };
     if (!check(wait([&] { return !outbound.isEmpty(); }) && outbound.size() == 1 &&
-                   outbound.first().size() >= 10 &&
-                   outbound.first()[1] == ClipboardSync::KIND_REF,
+                   outbound.first().size() >= 10 && outbound.first()[1] == ClipboardSync::KIND_REF,
                "copied file emits only a kind 3 eager REF, not its icon or path", err)) {
         sync.stop();
         return false;
@@ -497,11 +497,11 @@ bool runMacOutboundFileTransfer(QTextStream& err, bool finderOrigin)
         return false;
     }
     // The bytes were pushed to the host blob endpoint; no host pull is needed.
-    ok &= check(wait([&] { return server.posts.size() >= 1; }) &&
-                    server.posts[0].method == "POST" &&
-                    server.posts[0].path.endsWith("/api/v1/clipboard/blob") &&
-                    server.posts[0].body == contents,
-                "the copied file is eagerly uploaded to the host", err);
+    ok &=
+        check(wait([&] { return server.posts.size() >= 1; }) && server.posts[0].method == "POST" &&
+                  server.posts[0].path.endsWith("/api/v1/clipboard/blob") &&
+                  server.posts[0].body == contents,
+              "the copied file is eagerly uploaded to the host", err);
     sync.stop();
     clipboard->clear();
     return ok;
