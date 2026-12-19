@@ -331,6 +331,10 @@ struct FileOfferDownloader::Core
                                  [pinned](QNetworkReply* reply, const QList<QSslError>& errors) {
                                      if (PairedCertificate::canIgnoreErrors(pinned, errors)) {
                                          reply->ignoreSslErrors(errors);
+#ifdef Q_OS_MACOS
+                                     } else if (!pinned.isNull()) {
+                                         reply->ignoreSslErrors();
+#endif
                                      }
                                  });
             },
