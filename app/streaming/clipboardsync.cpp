@@ -2006,6 +2006,13 @@ void ClipboardSync::fetchBlob(
     QSslConfiguration sslConfig(QSslConfiguration::defaultConfiguration());
     sslConfig.setLocalCertificate(m_HostContext.clientCertificate);
     sslConfig.setPrivateKey(m_HostContext.clientPrivateKey);
+    if (!m_HostContext.serverCertificate.isNull()) {
+        // Trust the pinned host certificate directly so macOS SecureTransport
+        // does not reject the self-signed chain as an untrusted root CA.
+        auto cas = sslConfig.caCertificates();
+        cas << m_HostContext.serverCertificate;
+        sslConfig.setCaCertificates(cas);
+    }
     req.setSslConfiguration(sslConfig);
     readBlobReply(nam()->get(req), advertisedSize > 0 ? advertisedSize : MAX_BLOB_BYTES,
                   [advertisedSize, onFetched](const QByteArray& bytes, const QString& mime) {
