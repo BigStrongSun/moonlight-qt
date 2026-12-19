@@ -818,6 +818,9 @@ jobs:
       run: |
         sudo cp -a "$RUNNER_TEMP/ffmpeg-install/usr/local/." /usr/local/
         sudo ldconfig
+        # Prefer the source-built FFmpeg in /usr/local over any libavcodec.pc
+        # shipped under the deps prefix (e.g. PyroWave in /home/runner/local).
+        export PKG_CONFIG_PATH=/usr/local/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}
         test "$(pkg-config --variable=prefix libavcodec)" = /usr/local
         cc -x c - -o "$RUNNER_TEMP/check-ffmpeg" $(pkg-config --cflags --libs libavcodec) -Wl,--no-as-needed -lcrypto <<'EOF'
         #include <libavcodec/avcodec.h>
