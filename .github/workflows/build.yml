@@ -212,7 +212,7 @@ jobs:
         elif [ "$EVENT_NAME" = "push" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
           BASE=$BEFORE
         else
-          BASE=$(git merge-base origin/master HEAD)
+          BASE=$(git merge-base origin/main HEAD)
         fi
         echo "格式检查基线: $BASE (event=$EVENT_NAME)"
         # Run the same preflight used by contributors before pushing.
