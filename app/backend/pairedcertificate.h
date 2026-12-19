@@ -20,13 +20,7 @@ inline bool canIgnoreErrors(const QSslCertificate& pinned, const QList<QSslError
         return false;
     }
     for (const QSslError& error : errors) {
-        const QSslCertificate cert = error.certificate();
-        // macOS SecureTransport reports trust failures (e.g. "the root CA
-        // certificate is not trusted for this purpose") with no associated
-        // certificate. enforce() already verified the peer matches the pin, so
-        // a certificate-less trust error for a pinned self-signed host is safe
-        // to ignore; a mismatched certificate is not.
-        if (!cert.isNull() && !matches(pinned, cert)) {
+        if (!matches(pinned, error.certificate())) {
             return false;
         }
     }
